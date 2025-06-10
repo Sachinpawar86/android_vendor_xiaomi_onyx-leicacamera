@@ -11,3 +11,4 @@ TARGET_SYSTEM_PROP += $(LEICACAMERA_PATH)/system.prop
 
 # sepolicy for MiSyS, the camera HAL callbacks and the capture path
 BOARD_VENDOR_SEPOLICY_DIRS += $(LEICACAMERA_PATH)/sepolicy/vendor
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(LEICACAMERA_PATH)/sepolicy/private
