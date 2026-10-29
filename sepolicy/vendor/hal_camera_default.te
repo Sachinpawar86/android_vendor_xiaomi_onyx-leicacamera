@@ -3,6 +3,7 @@ allow hal_camera_default hal_misys_vendor_exec:file entrypoint;
 allow hal_camera_default hal_misys_vendor_service:service_manager add;
 allow hal_camera_default vendor_camera_data_file:dir { create_dir_perms r_dir_perms };
 allow hal_camera_default vendor_camera_data_file:file { create_file_perms rw_file_perms };
+allow hal_camera_default vendor_camera_data_file:lnk_file { read getattr };
 allow hal_camera_default appdomain_tmpfs:file rw_file_perms;
 
 # HEIC capture: the HEIF muxer (libheichal) writes the container into a memfd, which a non-app domain labels plain tmpfs instead of appdomain_tmpfs, so MPEG4Writer hits EACCES and leaves a 21 MB all-zero .HEIC.
