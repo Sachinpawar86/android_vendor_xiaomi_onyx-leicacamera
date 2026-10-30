@@ -31,8 +31,8 @@ get_prop(priv_app, vendor_displayfeature_prop)
 binder_call(priv_app, hal_misys_vendor)
 binder_call(hal_misys_vendor, priv_app)
 
-# QSPM service find is reserved for qspmhal clients by qcom's own neverallow (device/qcom/sepolicy_vndr/.../qspmhal.te:40); only the binder rule is legal.
-allow hal_camera_default vendor_hal_qspmhal_default:binder call;
+# Register camera HAL as an official client of the QSPM HAL attribute
+hal_client_domain(hal_camera_default, vendor_hal_qspmhal)
 
 # panel_build_id / displayfeature sysfs nodes read per frame
 allow hal_camera_default vendor_sysfs_displayfeature:dir search;
