@@ -8,6 +8,7 @@ persist.vendor.camera.privapp.list=com.android.camera,org.lineageos.aperture
 ro.miui.notch=1
 ro.miui.ui.version.name=V816
 ro.miui.ui.version.code=816
+ro.miui.build.region=global
 
 # Camera metadata FMQ (4 MiB)
 ro.camera.resultFmqSize=4194304
