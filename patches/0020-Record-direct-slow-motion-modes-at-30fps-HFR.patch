@@ -1,0 +1,226 @@
+From 061e04ead02640c85b1b47504cf78320cb2041b6 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 11:51:26 +0000
+Subject: [PATCH] Record direct slow-motion modes at 30fps HFR
+
+Direct HFR slow-motion modes (slow_motion_120, slow_motion_240,
+slow_motion_480_direct and slow_motion_960_direct) kept audio enabled
+through C.m() and passed capture fps as the output video frame-rate in
+RecorderController, recording real-time HSR clips instead of 30fps
+slow-motion MP4s.
+
+Drop the y.b check in C.m(), set output frame-rate from C.d() (30fps)
+in both setupRecorder paths when C.h is in y.b, and scale mStopTimeUs in
+Bb/c.m() by capture-rate / frame-rate so stop-time validation matches the
+encoded 30fps presentation timestamps.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../com/android/camera/module/video/C.smali   | 32 ++-------
+ .../com/android/camera/module/video/x.smali   | 40 +++++++++++
+ smali_classes4/Bb/c.smali                     | 69 ++++++++++++++++++-
+ 3 files changed, 112 insertions(+), 29 deletions(-)
+
+diff --git a/smali_classes2/com/android/camera/module/video/C.smali b/smali_classes2/com/android/camera/module/video/C.smali
+index a760a9d4..99ee8fa0 100644
+--- a/smali_classes2/com/android/camera/module/video/C.smali
++++ b/smali_classes2/com/android/camera/module/video/C.smali
+@@ -2216,42 +2216,18 @@
+ .end method
+ 
+ .method public final m()Z
+-    .locals 2
+-
+-    iget-object v0, p0, Lcom/android/camera/module/video/C;->h:Ljava/lang/String;
+-
+-    sget-object v1, Lcom/android/camera/module/video/y;->b:Ljava/util/ArrayList;
+-
+-    invoke-static {v1, v0}, Ljf/u;->P(Ljava/lang/Iterable;Ljava/lang/Object;)Z
+-
+-    move-result v0
++    .locals 1
+ 
+-    sget-boolean v1, Lv7/b;->i:Z
++    sget-boolean v0, Lv7/b;->i:Z
+ 
+-    sget-object v1, Lv7/b$b;->a:Lv7/b;
++    sget-object v0, Lv7/b$b;->a:Lv7/b;
+ 
+-    invoke-virtual {v1}, Lv7/b;->v()V
++    invoke-virtual {v0}, Lv7/b;->v()V
+ 
+     invoke-virtual {p0}, Lcom/android/camera/module/video/C;->j()Z
+ 
+     move-result p0
+ 
+-    if-nez p0, :cond_1
+-
+-    if-eqz v0, :cond_0
+-
+-    goto :goto_0
+-
+-    :cond_0
+-    const/4 p0, 0x0
+-
+-    goto :goto_1
+-
+-    :cond_1
+-    :goto_0
+-    const/4 p0, 0x1
+-
+-    :goto_1
+     return p0
+ .end method
+ 
+diff --git a/smali_classes2/com/android/camera/module/video/x.smali b/smali_classes2/com/android/camera/module/video/x.smali
+index 4b544f6d..c4b8cdb5 100644
+--- a/smali_classes2/com/android/camera/module/video/x.smali
++++ b/smali_classes2/com/android/camera/module/video/x.smali
+@@ -2978,8 +2978,28 @@
+ 
+     iget v4, v6, Lcom/android/camera/module/video/C;->f:I
+ 
++    sget-object v7, Lcom/android/camera/module/video/y;->b:Ljava/util/ArrayList;
++
++    iget-object v9, v6, Lcom/android/camera/module/video/C;->h:Ljava/lang/String;
++
++    invoke-static {v7, v9}, Ljf/u;->P(Ljava/lang/Iterable;Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-eqz v7, :cond_hfr_orig_fps
++
++    invoke-virtual {v6}, Lcom/android/camera/module/video/C;->d()I
++
++    move-result v7
++
++    iput v7, v8, Lyb/q;->j:I
++
++    goto :goto_hfr_fps_done
++
++    :cond_hfr_orig_fps
+     iput v4, v8, Lyb/q;->j:I
+ 
++    :goto_hfr_fps_done
+     invoke-virtual {v6}, Lcom/android/camera/module/video/C;->d()I
+ 
+     move-result v7
+@@ -4135,8 +4155,28 @@
+ 
+     iget v2, v6, Lcom/android/camera/module/video/C;->f:I
+ 
++    sget-object v7, Lcom/android/camera/module/video/y;->b:Ljava/util/ArrayList;
++
++    iget-object v12, v6, Lcom/android/camera/module/video/C;->h:Ljava/lang/String;
++
++    invoke-static {v7, v12}, Ljf/u;->P(Ljava/lang/Iterable;Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-eqz v7, :cond_hfr_orig_fps_r
++
++    invoke-virtual {v6}, Lcom/android/camera/module/video/C;->d()I
++
++    move-result v7
++
++    iput v7, v5, Lyb/q;->j:I
++
++    goto :goto_hfr_fps_done_r
++
++    :cond_hfr_orig_fps_r
+     iput v2, v5, Lyb/q;->j:I
+ 
++    :goto_hfr_fps_done_r
+     invoke-virtual {v6}, Lcom/android/camera/module/video/C;->d()I
+ 
+     move-result v7
+diff --git a/smali_classes4/Bb/c.smali b/smali_classes4/Bb/c.smali
+index 857d55a5..21262a14 100644
+--- a/smali_classes4/Bb/c.smali
++++ b/smali_classes4/Bb/c.smali
+@@ -969,6 +969,71 @@
+     throw p0
+ .end method
+ 
++.method private getScaledStopTimeUs()J
++    .locals 5
++
++    iget-wide v0, p0, LBb/c;->o:J
++
++    iget-object p0, p0, LBb/c;->d:Landroid/media/MediaFormat;
++
++    if-eqz p0, :cond_0
++
++    const-string v2, "capture-rate"
++
++    invoke-virtual {p0, v2}, Landroid/media/MediaFormat;->containsKey(Ljava/lang/String;)Z
++
++    move-result v3
++
++    if-eqz v3, :cond_0
++
++    const-string v3, "frame-rate"
++
++    invoke-virtual {p0, v3}, Landroid/media/MediaFormat;->containsKey(Ljava/lang/String;)Z
++
++    move-result v4
++
++    if-eqz v4, :cond_0
++
++    invoke-virtual {p0, v2}, Landroid/media/MediaFormat;->getNumber(Ljava/lang/String;)Ljava/lang/Number;
++
++    move-result-object v2
++
++    invoke-virtual {v2}, Ljava/lang/Number;->floatValue()F
++
++    move-result v2
++
++    invoke-virtual {p0, v3}, Landroid/media/MediaFormat;->getNumber(Ljava/lang/String;)Ljava/lang/Number;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/Number;->floatValue()F
++
++    move-result v3
++
++    const/4 v4, 0x0
++
++    cmpl-float v4, v3, v4
++
++    if-lez v4, :cond_0
++
++    cmpl-float v4, v2, v3
++
++    if-lez v4, :cond_0
++
++    long-to-double v0, v0
++
++    div-float/2addr v2, v3
++
++    float-to-double v2, v2
++
++    mul-double/2addr v0, v2
++
++    double-to-long v0, v0
++
++    :cond_0
++    return-wide v0
++.end method
++
+ .method public m(JJ)V
+     .locals 11
+ 
+@@ -1188,7 +1253,9 @@
+ 
+     sub-long/2addr v6, v8
+ 
+-    iget-wide v8, p0, LBb/c;->o:J
++    invoke-direct {p0}, LBb/c;->getScaledStopTimeUs()J
++
++    move-result-wide v8
+ 
+     cmp-long v6, v6, v8
+ 
+-- 
+2.43.0
+
