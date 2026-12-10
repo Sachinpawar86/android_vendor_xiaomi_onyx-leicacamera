@@ -1,0 +1,133 @@
+From 0c441349934f9fded9f96fa2c5220f26abb61c1b Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 12:55:52 +0000
+Subject: [PATCH] Keep video resolution when constrained modes lower frame rate
+
+In ComponentConfigVideoQuality.r(), when a saved quality (such as 4K
+60fps or 1080p 60fps) exceeds the frame rate limit of Night video, HDR,
+or another constrained mode, try keeping the same resolution at 30fps or
+24fps before falling back to getDefaultValue().
+
+Leaving the saved quality in preferences untouched also allows the
+original frame rate to return automatically once the constraint is turned
+off.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/c0/j0.smali | 79 ++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 74 insertions(+), 5 deletions(-)
+
+diff --git a/smali/c0/j0.smali b/smali/c0/j0.smali
+index a9ad462d..f2fe6bef 100644
+--- a/smali/c0/j0.smali
++++ b/smali/c0/j0.smali
+@@ -3889,7 +3889,7 @@
+ .end method
+ 
+ .method public final r(ILjava/lang/String;Z)Ljava/lang/String;
+-    .locals 4
++    .locals 6
+ 
+     invoke-static {p2}, Lc0/e1;->e(Ljava/lang/String;)I
+ 
+@@ -3951,17 +3951,80 @@
+ 
+     if-gt v1, v2, :cond_2
+ 
+-    iget v1, p3, Lc0/e1$a;->e:I
++    iget v2, p3, Lc0/e1$a;->e:I
+ 
+-    if-lt v0, v1, :cond_2
++    if-lt v0, v2, :cond_2
+ 
+-    iget p3, p3, Lc0/e1$a;->d:I
++    iget v2, p3, Lc0/e1$a;->d:I
+ 
+-    if-gt v0, p3, :cond_2
++    if-gt v0, v2, :cond_2
+ 
+     goto :goto_0
+ 
+     :cond_2
++    const/4 v4, 0x2
++
++    new-array v4, v4, [I
++
++    fill-array-data v4, :fps_fallback_arr
++
++    const/4 v5, 0x0
++
++    :fps_try_loop
++    array-length v0, v4
++
++    if-ge v5, v0, :cond_fallback_default
++
++    aget v0, v4, v5
++
++    iget-object v2, p3, Lc0/e1$a;->a:Ljava/util/List;
++
++    if-eqz v2, :fps_check_bounds
++
++    or-int v3, v1, v0
++
++    invoke-static {v3}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
++
++    move-result-object v3
++
++    invoke-interface {v2, v3}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :fps_next
++
++    :fps_ok_ret
++    invoke-static {v1, v0}, Lc0/j0;->G(II)Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :fps_check_bounds
++    iget v2, p3, Lc0/e1$a;->c:I
++
++    if-lt v1, v2, :fps_next
++
++    iget v2, p3, Lc0/e1$a;->b:I
++
++    if-gt v1, v2, :fps_next
++
++    iget v2, p3, Lc0/e1$a;->e:I
++
++    if-lt v0, v2, :fps_next
++
++    iget v2, p3, Lc0/e1$a;->d:I
++
++    if-gt v0, v2, :fps_next
++
++    goto :fps_ok_ret
++
++    :fps_next
++    add-int/lit8 v5, v5, 0x1
++
++    goto :fps_try_loop
++
++    :cond_fallback_default
+     invoke-virtual {p0, p1}, Lc0/j0;->getDefaultValue(I)Ljava/lang/String;
+ 
+     move-result-object p0
+@@ -3971,6 +4034,12 @@
+     :cond_3
+     :goto_0
+     return-object p2
++
++    :fps_fallback_arr
++    .array-data 4
++        0x1e
++        0x18
++    .end array-data
+ .end method
+ 
+ .method public final s(Lc0/e1$a;Ljava/util/ArrayList;ILa6/c;I)V
+-- 
+2.43.0
+

@@ -1,0 +1,31 @@
+From 3216231d4ed2644a306f83352994e0d95a123501 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 12:55:52 +0000
+Subject: [PATCH] Keep the HDR setting across app restarts
+
+ComponentConfigHdr.t() resets persisted HDR preferences back to off or
+auto on cold session cleanup, discarding user choices such as HDR On.
+Clear only the transient state array and return without overwriting the
+stored value.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/c0/G.smali | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/smali/c0/G.smali b/smali/c0/G.smali
+index 0b8dcc41..5fd91690 100644
+--- a/smali/c0/G.smali
++++ b/smali/c0/G.smali
+@@ -2455,6 +2455,8 @@
+ 
+     invoke-virtual {v0}, Landroid/util/SparseBooleanArray;->clear()V
+ 
++    return-void
++
+     const/16 v0, 0xa3
+ 
+     invoke-super {p0, v0}, Lcom/android/camera/data/data/c;->getComponentValue(I)Ljava/lang/String;
+-- 
+2.43.0
+

@@ -38,7 +38,7 @@ Or from inside the clone:
 ```sh
 git lfs pull
 ```
-Check it before building, it must print `136898429`:
+Check it before building, it must print `136984895`:
 ```sh
 wc -c < vendor/xiaomi/onyx-leicacamera/proprietary/system/priv-app/MiuiCamera/MiuiCamera.apk
 ```

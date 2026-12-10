@@ -1,0 +1,61 @@
+From 5c6c7c0a6f45f9eadca27d06d673eecc52509011 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 12:55:52 +0000
+Subject: [PATCH] Force camera close when the old module is released
+
+PreFixCamera2Setup could still report the camera as reusable after
+releasing the outgoing module, causing Camera2OpenManager to skip closing
+the device before the new module configures streams. Clear the reusable
+flag whenever release() ran so the device closes cleanly first.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/G3/n.smali | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/smali/G3/n.smali b/smali/G3/n.smali
+index 3ca600aa..3f75c439 100644
+--- a/smali/G3/n.smali
++++ b/smali/G3/n.smali
+@@ -128,7 +128,7 @@
+ .end method
+ 
+ .method public final subscribe(Lio/reactivex/CompletableEmitter;)V
+-    .locals 13
++    .locals 14
+     .param p1    # Lio/reactivex/CompletableEmitter;
+         .annotation build Landroidx/annotation/NonNull;
+         .end annotation
+@@ -200,6 +200,8 @@
+ 
+     const/4 v6, 0x1
+ 
++    const/4 v13, 0x0
++
+     if-eqz v4, :cond_3
+ 
+     iget-object v4, p0, LG3/n;->a:Lcom/android/camera/module/J;
+@@ -255,6 +257,8 @@
+ 
+     invoke-interface {v0, v1}, Lcom/android/camera/module/J;->release(Z)V
+ 
++    const/4 v13, 0x1
++
+     :cond_4
+     iput-object p1, p0, LG3/n;->c:Lio/reactivex/CompletableEmitter;
+ 
+@@ -295,6 +299,11 @@
+ 
+     move-result v0
+ 
++    if-eqz v13, :cond_reuse
++
++    const/4 v0, 0x0
++
++    :cond_reuse
+     new-instance v4, Ljava/lang/StringBuilder;
+ 
+     const-string/jumbo v7, "subscribe: mPendingOpenId = "
+-- 
+2.43.0
+

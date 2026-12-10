@@ -1,0 +1,74 @@
+From 5de4ea2518942b103d92938899c6e9b581c893b8 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 12:55:52 +0000
+Subject: [PATCH] Apply Pro video EIS changes in place
+
+Toggling stabilization in Pro video calls ConfigChangeImpl.H8() and
+triggers Camera.qc() via s(IZ), closing and reopening the camera device
+just to change an EIS flag. Handle mode 0xb4 on the active VideoModule
+by calling updateVideoStabilization(isEisOn()) and resumePreview()
+directly.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/B3/D0.smali | 37 ++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 36 insertions(+), 1 deletion(-)
+
+diff --git a/smali/B3/D0.smali b/smali/B3/D0.smali
+index 3d8b1363..9fd52f26 100644
+--- a/smali/B3/D0.smali
++++ b/smali/B3/D0.smali
+@@ -10113,7 +10113,7 @@
+ .end method
+ 
+ .method public final H8(I)V
+-    .locals 1
++    .locals 3
+ 
+     invoke-virtual {p0}, LB3/D0;->U8()Z
+ 
+@@ -10124,6 +10124,41 @@
+     return-void
+ 
+     :cond_0
++    const/16 v0, 0xb4
++
++    if-ne p1, v0, :cond_1
++
++    invoke-virtual {p0}, LB3/D0;->n7()Ljava/util/Optional;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/util/Optional;->isPresent()Z
++
++    move-result v1
++
++    if-eqz v1, :cond_1
++
++    invoke-virtual {v0}, Ljava/util/Optional;->get()Ljava/lang/Object;
++
++    move-result-object v0
++
++    instance-of v1, v0, Lcom/android/camera/module/VideoModule;
++
++    if-eqz v1, :cond_1
++
++    check-cast v0, Lcom/android/camera/module/VideoModule;
++
++    invoke-virtual {v0}, Lcom/android/camera/module/VideoModule;->isEisOn()Z
++
++    move-result v1
++
++    invoke-virtual {v0, v1}, Lcom/android/camera/module/VideoModule;->updateVideoStabilization(Z)V
++
++    invoke-virtual {v0}, Lcom/android/camera/module/VideoModule;->resumePreview()V
++
++    return-void
++
++    :cond_1
+     const/4 v0, 0x0
+ 
+     invoke-virtual {p0, p1, v0}, LB3/D0;->s(IZ)V
+-- 
+2.43.0
+
