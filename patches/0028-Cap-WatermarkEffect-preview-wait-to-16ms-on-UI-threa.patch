@@ -1,0 +1,42 @@
+From 2e929dfe3ed34650ab92e8c7f7762eef1952574e Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 14:57:51 +0000
+Subject: [PATCH 28/30] Cap WatermarkEffect preview wait to 16ms on UI thread
+
+WmSettingPreviewFragment.run() blocked the main looper with an
+unbounded CountDownLatch.await() while waiting for watermark preview
+rendering. Wait at most 16 ms instead.
+---
+ .../wmSettingV2/WmSettingPreviewFragment$b.smali          | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/smali_classes2/com/android/camera/fragment/watermark/wmSettingV2/WmSettingPreviewFragment$b.smali b/smali_classes2/com/android/camera/fragment/watermark/wmSettingV2/WmSettingPreviewFragment$b.smali
+index b5034ee1..da057759 100644
+--- a/smali_classes2/com/android/camera/fragment/watermark/wmSettingV2/WmSettingPreviewFragment$b.smali
++++ b/smali_classes2/com/android/camera/fragment/watermark/wmSettingV2/WmSettingPreviewFragment$b.smali
+@@ -38,7 +38,7 @@
+ 
+ # virtual methods
+ .method public final run()V
+-    .locals 8
++    .locals 11
+ 
+     iget-object v0, p0, Lcom/android/camera/fragment/watermark/wmSettingV2/WmSettingPreviewFragment$b;->a:Lcom/android/camera/fragment/watermark/wmSettingV2/WmSettingPreviewFragment;
+ 
+@@ -85,8 +85,12 @@
+ 
+     invoke-virtual {v3, v6}, LN5/c;->b(Ljava/lang/Runnable;)V
+ 
++    const-wide/16 v8, 0x10
++
++    sget-object v10, Ljava/util/concurrent/TimeUnit;->MILLISECONDS:Ljava/util/concurrent/TimeUnit;
++
+     :try_start_0
+-    invoke-virtual {v4}, Ljava/util/concurrent/CountDownLatch;->await()V
++    invoke-virtual {v4, v8, v9, v10}, Ljava/util/concurrent/CountDownLatch;->await(JLjava/util/concurrent/TimeUnit;)Z
+     :try_end_0
+     .catch Ljava/lang/InterruptedException; {:try_start_0 .. :try_end_0} :catch_0
+ 
+-- 
+2.43.0
+

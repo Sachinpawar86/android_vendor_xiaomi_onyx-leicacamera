@@ -1,0 +1,94 @@
+From cb10944d8a0329025712700a808d06f385398780 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 14:57:50 +0000
+Subject: [PATCH 26/30] Enable Beautify presets across non-China devices
+
+When ro.miui.build.region is unset, Lv7/c defaulted to "cn", causing
+LB/m0;->b() to query "CNRegion" inside /odm/etc/camera/beauty_config_gl.json
+and fail to parse every Beautify option beyond Original.
+
+Default Lv7/c;->f to "global" whenever ro.boot.hwc is not CN, and
+keep a root JSON fallback in HalBeautyJsonData if region lookup misses so
+China beauty_config_cn.json remains supported as well.
+---
+ smali_classes2/g0/d0.smali | 16 ++++++++++++++--
+ smali_classes5/v7/c.smali  | 20 +++++++++++++++++++-
+ 2 files changed, 33 insertions(+), 3 deletions(-)
+
+diff --git a/smali_classes2/g0/d0.smali b/smali_classes2/g0/d0.smali
+index df13878b..043745eb 100644
+--- a/smali_classes2/g0/d0.smali
++++ b/smali_classes2/g0/d0.smali
+@@ -1061,12 +1061,24 @@
+     const-string v4, "GLRegion"
+ 
+     :goto_2
++    :try_end_2
++    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_1
++
++    :try_start_cn
+     invoke-virtual {v5, v4}, Lorg/json/JSONObject;->getJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+ 
+     move-result-object v5
++    :try_end_cn
++    .catch Ljava/lang/Exception; {:try_start_cn .. :try_end_cn} :catch_cn
++
++    goto :goto_3
++
++    :catch_cn
++    move-exception v4
+ 
+     :cond_6
+     :goto_3
++    :try_start_post
+     if-eqz v2, :cond_7
+ 
+     goto :goto_4
+@@ -1116,8 +1128,8 @@
+     new-array p1, v1, [Ljava/lang/Object;
+ 
+     invoke-static {v8, p0, p1}, Lcom/android/camera/log/Log;->d(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)V
+-    :try_end_2
+-    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_1
++    :try_end_post
++    .catch Ljava/lang/Exception; {:try_start_post .. :try_end_post} :catch_1
+ 
+     goto :goto_6
+ 
+diff --git a/smali_classes5/v7/c.smali b/smali_classes5/v7/c.smali
+index 7dc7ce5c..257007b1 100644
+--- a/smali_classes5/v7/c.smali
++++ b/smali_classes5/v7/c.smali
+@@ -140,10 +140,28 @@
+ 
+     sput-boolean v0, Lv7/c;->e:Z
+ 
+-    const-string v0, "ro.miui.build.region"
++    const-string v0, "ro.boot.hwc"
++
++    invoke-static {v0}, LZb/f;->a(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
+ 
+     const-string v3, "cn"
+ 
++    invoke-virtual {v3, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_hwc_non_cn
++
++    goto :goto_hwc_region
++
++    :cond_hwc_non_cn
++    const-string v3, "global"
++
++    :goto_hwc_region
++    const-string v0, "ro.miui.build.region"
++
+     invoke-static {v0, v3}, LZb/f;->b(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+ 
+     move-result-object v0
+-- 
+2.43.0
+

@@ -1,0 +1,36 @@
+From e4edd4a6c80fa48ae234a06bdc1273ebca6dff92 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Thu, 10 Dec 2026 14:57:51 +0000
+Subject: [PATCH 29/30] Include pending MediaStore entries in thumbnail query
+
+ParallelProcessProvider already queries with MATCH_PENDING, but the
+latest-media query in Thumbnail omitted android:query-arg-match-pending
+and could miss newly captured images until MediaStore cleared is_pending.
+---
+ smali/B/I3.smali | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/smali/B/I3.smali b/smali/B/I3.smali
+index f4668143..de36f9bf 100644
+--- a/smali/B/I3.smali
++++ b/smali/B/I3.smali
+@@ -1771,10 +1771,14 @@
+ 
+     invoke-static {v5, v3}, Lcom/android/camera/log/Log;->v(Ljava/lang/String;Ljava/lang/String;)V
+ 
+-    const/4 v3, 0x0
+-
+     const/4 v6, 0x1
+ 
++    const-string v3, "android:query-arg-match-pending"
++
++    invoke-virtual {v4, v3, v6}, Landroid/os/Bundle;->putInt(Ljava/lang/String;I)V
++
++    const/4 v3, 0x0
++
+     :try_start_0
+     invoke-virtual {v4, v0, v6}, Landroid/os/Bundle;->putInt(Ljava/lang/String;I)V
+ 
+-- 
+2.43.0
+
