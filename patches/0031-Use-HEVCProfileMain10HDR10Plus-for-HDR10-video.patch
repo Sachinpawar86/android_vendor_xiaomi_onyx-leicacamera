@@ -1,0 +1,79 @@
+From 1c6d9e35f2d9d2aa1bcacded221e2724fb6a1556 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 12 Dec 2026 01:05:38 +0000
+Subject: [PATCH 31/31] Use HEVCProfileMain10HDR10Plus for HDR10+ video
+
+Set HEVC encoder profile to HEVCProfileMain10HDR10Plus (0x2000)
+instead of HEVCProfileMain10 (0x2) in both setupRecorder HDR10+
+paths in com/android/camera/module/video/x.smali.
+
+On Onyx, MiuiCamera reports mSupportedArray {1=false, 2=true}
+(h.v0() true only for HDR10+ type=2 while device_common.a0()
+returns 2 for non-HDR10+ paths). Explicitly guard the main path
+with h.v0() before upgrading the profile register to 0x2000 so
+only HDR10+ recordings select HEVCProfileMain10HDR10Plus while
+other paths preserve Main10 (0x2), and update the fallback HDR10+
+branches from 0x2 to 0x2000 as well.
+---
+ .../com/android/camera/module/video/x.smali   | 24 +++++++++++++++++--
+ 1 file changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/smali_classes2/com/android/camera/module/video/x.smali b/smali_classes2/com/android/camera/module/video/x.smali
+index 1e074f5..a274049 100644
+--- a/smali_classes2/com/android/camera/module/video/x.smali
++++ b/smali_classes2/com/android/camera/module/video/x.smali
+@@ -2299,6 +2299,15 @@
+     if-eqz v11, :cond_b
+ 
+     :cond_a
++    invoke-static {}, Lcom/android/camera/data/data/h;->v0()Z
++
++    move-result v11
++
++    if-eqz v11, :cond_hdr10p_1
++
++    const/16 v4, 0x2000
++
++    :cond_hdr10p_1
+     invoke-virtual {v3, v4, v7}, Lyb/q$a;->a(II)V
+ 
+     sget-object v3, Ljava/util/Locale;->ENGLISH:Ljava/util/Locale;
+@@ -2369,7 +2378,7 @@
+ 
+     if-eqz v4, :cond_d
+ 
+-    const/4 v4, 0x2
++    const/16 v4, 0x2000
+ 
+     invoke-virtual {v3, v4, v7}, Lyb/q$a;->a(II)V
+ 
+@@ -3963,6 +3972,15 @@
+     if-eqz v12, :cond_3
+ 
+     :cond_2
++    invoke-static {}, Lcom/android/camera/data/data/h;->v0()Z
++
++    move-result v12
++
++    if-eqz v12, :cond_hdr10p_2
++
++    const/16 v3, 0x2000
++
++    :cond_hdr10p_2
+     invoke-virtual {v2, v3, v14}, Lyb/q$a;->a(II)V
+ 
+     sget-object v2, Ljava/util/Locale;->ENGLISH:Ljava/util/Locale;
+@@ -4017,7 +4035,9 @@
+ 
+     if-eqz v3, :cond_5
+ 
+-    invoke-virtual {v2, v13, v14}, Lyb/q$a;->a(II)V
++    const/16 v3, 0x2000
++
++    invoke-virtual {v2, v3, v14}, Lyb/q$a;->a(II)V
+ 
+     const-string/jumbo v2, "setupRecorder: HEVCProfileMain10 & 262144"
+ 
+-- 
+2.43.0
+
