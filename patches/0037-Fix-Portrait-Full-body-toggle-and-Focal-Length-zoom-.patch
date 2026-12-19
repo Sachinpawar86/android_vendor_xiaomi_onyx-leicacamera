@@ -1,0 +1,217 @@
+From ba85754551d185b176ca7f4efb43cd83e9d15ab0 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 19 Dec 2026 17:38:45 +0000
+Subject: [PATCH] Fix Portrait Full body toggle and Focal Length zoom on
+ single-bokeh devices
+
+Handle devices without a separate physical ultra-wide bokeh sensor (roleId=63 == -1 or 3) and single logical bokeh devices (no isSupportBokehFullZoom or multi-bokeh zoom list):
+- In h.n(II)F and PortraitZoomManager (Y5/w.smali) L3(I):
+  - When Portrait Focal Length (pb_master_key) is disabled, toggle between 1.0x (Full body mode on) and the calibrated bokeh zoom ratio (Full body mode off) instead of staying stuck at one zoom ratio.
+  - When Portrait Focal Length is enabled, start at 1.0x instead of keeping the legacy 1.7783483x crop so the pill shows 1x | 2x cleanly.
+- In PortraitZoomManager.m7(FFI)Z: fall through to digital zoom when S0(0xab) is active without hardware bokeh lens switching, instead of triggering a no-op camera reopen.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/Y5/w.smali                           | 107 +++++++++++++++++++--
+ smali/com/android/camera/data/data/h.smali |  60 ++++++++++++
+ 2 files changed, 158 insertions(+), 9 deletions(-)
+
+diff --git a/smali/Y5/w.smali b/smali/Y5/w.smali
+index fe8fca95..d21dcc22 100644
+--- a/smali/Y5/w.smali
++++ b/smali/Y5/w.smali
+@@ -246,6 +246,103 @@
+     :cond_1
+     const/4 v0, 0x0
+ 
++    const/16 v1, 0xab
++
++    if-ne p0, v1, :cond_onyx_l3_done
++
++    invoke-static {p0}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result v1
++
++    if-nez v1, :cond_onyx_s0_l3
++
++    invoke-static {}, LG3/f;->V()LG3/f;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, LG3/f;->w()I
++
++    move-result v1
++
++    const/4 v0, -0x1
++
++    if-eq v1, v0, :cond_onyx_no_uw_bokeh
++
++    const/4 v0, 0x3
++
++    if-ne v1, v0, :cond_onyx_l3_done
++
++    :cond_onyx_no_uw_bokeh
++
++    invoke-static {}, La0/a;->a()Lc0/Z0;
++
++    move-result-object v0
++
++    const-string v1, "pref_ultra_wide_bokeh_enabled"
++
++    const/4 p1, 0x0
++
++    invoke-virtual {v0, v1, p1}, LV9/a;->g(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_onyx_fb_off
++
++    const/high16 p1, 0x3f800000    # 1.0f
++
++    goto :goto_onyx_l3_done
++
++    :cond_onyx_fb_off
++    invoke-static {p0}, Lcom/android/camera/data/data/h;->m(I)Lg0/r0;
++
++    move-result-object v0
++
++    iget v0, v0, Lg0/r0;->c:F
++
++    const/high16 v1, 0x3f800000    # 1.0f
++
++    cmpl-float v1, v0, v1
++
++    if-lez v1, :cond_onyx_fb_fallback
++
++    move p1, v0
++
++    goto :goto_onyx_l3_done
++
++    :cond_onyx_fb_fallback
++    const p1, 0x3fe3a0ef    # 1.7783483f
++
++    goto :goto_onyx_l3_done
++
++    :cond_onyx_s0_l3
++    invoke-static {}, La6/d;->A1()Z
++
++    move-result v0
++
++    if-nez v0, :cond_onyx_l3_done
++
++    invoke-static {p0}, Lcom/android/camera/data/data/h;->T0(I)Z
++
++    move-result v0
++
++    if-nez v0, :cond_onyx_l3_done
++
++    invoke-static {p0}, Lcom/android/camera/data/data/h;->m(I)Lg0/r0;
++
++    move-result-object v0
++
++    iget v0, v0, Lg0/r0;->c:F
++
++    cmpl-float v0, p1, v0
++
++    if-nez v0, :cond_onyx_l3_done
++
++    const/high16 p1, 0x3f800000    # 1.0f
++
++    :cond_onyx_l3_done
++    :goto_onyx_l3_done
++    const/4 v0, 0x0
++
+     invoke-static {p0, v0}, Lcom/android/camera/data/data/h;->Q(IZ)[F
+ 
+     move-result-object p0
+@@ -943,15 +1040,7 @@
+     return p0
+ 
+     :cond_0
+-    invoke-virtual {v0}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
+-
+-    move-result-object p0
+-
+-    check-cast p0, Lcom/android/camera/module/J;
+-
+-    invoke-static {p0, v3}, LX5/f;->D7(Lcom/android/camera/module/J;Z)V
+-
+-    return v2
++    return v3
+ 
+     :cond_1
+     return v3
+diff --git a/smali/com/android/camera/data/data/h.smali b/smali/com/android/camera/data/data/h.smali
+index 65ed303e..fbba00e0 100644
+--- a/smali/com/android/camera/data/data/h.smali
++++ b/smali/com/android/camera/data/data/h.smali
+@@ -12009,6 +12009,66 @@
+ 
+     if-ne p0, v1, :cond_0
+ 
++    invoke-static {v1}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result v2
++
++    if-eqz v2, :cond_onyx_uw_bokeh
++
++    invoke-static {}, La6/d;->A1()Z
++
++    move-result v2
++
++    if-nez v2, :cond_onyx_bokeh_cap
++
++    invoke-static {v1}, Lcom/android/camera/data/data/h;->T0(I)Z
++
++    move-result v2
++
++    if-nez v2, :cond_onyx_bokeh_cap
++
++    const/high16 p0, 0x3f800000    # 1.0f
++
++    return p0
++
++    :cond_onyx_uw_bokeh
++    invoke-static {}, LG3/f;->V()LG3/f;
++
++    move-result-object v2
++
++    invoke-virtual {v2}, LG3/f;->w()I
++
++    move-result v2
++
++    const/4 v3, -0x1
++
++    if-eq v2, v3, :cond_onyx_no_uw_h
++
++    const/4 v3, 0x3
++
++    if-ne v2, v3, :cond_onyx_bokeh_cap
++
++    :cond_onyx_no_uw_h
++
++    invoke-static {}, La0/a;->a()Lc0/Z0;
++
++    move-result-object v2
++
++    const-string v3, "pref_ultra_wide_bokeh_enabled"
++
++    const/4 v0, 0x0
++
++    invoke-virtual {v2, v3, v0}, LV9/a;->g(Ljava/lang/String;Z)Z
++
++    move-result v2
++
++    if-eqz v2, :cond_onyx_bokeh_cap
++
++    const/high16 p0, 0x3f800000    # 1.0f
++
++    return p0
++
++    :cond_onyx_bokeh_cap
+     invoke-static {}, LG3/f;->V()LG3/f;
+ 
+     move-result-object v2
+-- 
+2.43.0
+
