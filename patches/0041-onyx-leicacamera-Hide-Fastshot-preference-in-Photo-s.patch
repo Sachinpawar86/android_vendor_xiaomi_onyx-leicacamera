@@ -1,0 +1,31 @@
+From 023cc623fe213ecebb86463a671c417fb1effe4a Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 19 Dec 2026 20:00:34 +0000
+Subject: [PATCH 41/42] onyx-leicacamera: Hide Fastshot preference in Photo
+ settings
+
+Disable the MIUI-specific Fastshot shortcut in CameraCapturePreferenceFragment so tapping it cannot launch an unexported com.android.settings.SubSettings activity and crash with SecurityException on AOSP.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../fragment/settings/CameraCapturePreferenceFragment.smali   | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+index 39a152d9..c87f478a 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+@@ -1837,9 +1837,7 @@
+ 
+     invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+ 
+-    invoke-virtual {v12}, Ldevice_common;->j3()Z
+-
+-    move-result v1
++    const/4 v1, 0x0
+ 
+     if-eqz v1, :cond_32
+ 
+-- 
+2.43.0
+
