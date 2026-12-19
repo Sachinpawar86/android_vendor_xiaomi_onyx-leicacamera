@@ -1,0 +1,607 @@
+From 691d6b5de3237a5dfe69b0e873a96a4ecdb9ac00 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 19 Dec 2026 18:11:30 +0000
+Subject: [PATCH] Add Custom watermark selector in Photo settings
+
+Add CustomWatermarkHelper and hook it into Photo settings right below Watermark (2nd position):
+- Options: POCO F7 (default), REDMI Turbo 4 Pro, iPhone69, and Custom... (free-text EditText dialog).
+- Persists choice in camera_zoom_mod_prefs (custom_watermark_device), syncs Lv7/c.h on startup and apply, intercepts ro.product.marketname/model in Zb/f, and overrides Lv7/b.m() waterLogo/waterName pair when set.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/com/android/camera/CameraAppImpl.smali  |   2 +
+ .../CameraCapturePreferenceFragment.smali     |  36 ++
+ .../watermark/CustomWatermarkHelper$1.smali   |  46 +++
+ .../watermark/CustomWatermarkHelper$2.smali   |  32 ++
+ .../watermark/CustomWatermarkHelper.smali     | 329 ++++++++++++++++++
+ smali_classes4/Zb/f.smali                     |  30 ++
+ smali_classes5/v7/b.smali                     |   9 +
+ smali_classes5/v7/c.smali                     |   2 +-
+ 8 files changed, 485 insertions(+), 1 deletion(-)
+ create mode 100755 smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$1.smali
+ create mode 100755 smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$2.smali
+ create mode 100755 smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali
+
+diff --git a/smali/com/android/camera/CameraAppImpl.smali b/smali/com/android/camera/CameraAppImpl.smali
+index e6d40b74..4f648ddd 100644
+--- a/smali/com/android/camera/CameraAppImpl.smali
++++ b/smali/com/android/camera/CameraAppImpl.smali
+@@ -156,6 +156,8 @@
+     :cond_0
+     invoke-super {p0, p1}, Landroid/content/ContextWrapper;->attachBaseContext(Landroid/content/Context;)V
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->init(Landroid/content/Context;)V
++
+     sput-object p0, LE7/d;->e:Lcom/android/camera/CameraAppImpl;
+ 
+     invoke-static {p0}, Ly8/b;->b(Landroid/app/Application;)V
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+index b0dac6ac..39a152d9 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+@@ -38,6 +38,19 @@
+ 
+     const/4 v4, 0x1
+ 
++    const-string v5, "pref_mod_device_watermark"
++
++    invoke-virtual {v5, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v5
++
++    if-eqz v5, :cond_cw_click
++
++    invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->showDialogForFragment(Lcom/android/camera/fragment/settings/BasePreferenceFragment;)V
++
++    return v4
++
++    :cond_cw_click
+     const/4 v5, -0x1
+ 
+     invoke-virtual {p1}, Ljava/lang/String;->hashCode()I
+@@ -527,6 +540,27 @@
+     return-void
+ 
+     :cond_1
++    invoke-virtual {p1}, Landroidx/preference/Preference;->getKey()Ljava/lang/String;
++
++    move-result-object v0
++
++    const-string v1, "pref_mod_device_watermark"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_cw_super_ni
++
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getDisplaySummary()Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {p1, p0}, Lmiuix/preference/TextPreference;->setText(Ljava/lang/String;)V
++
++    return-void
++
++    :cond_cw_super_ni
+     invoke-super {p0, p1}, Lcom/android/camera/fragment/settings/CameraPreferenceFragment;->Ni(Lcom/android/camera/ui/ValuePreference;)V
+ 
+     return-void
+@@ -732,6 +766,8 @@
+ 
+     invoke-virtual {p0, v2, v4, v5}, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->od(Landroidx/preference/PreferenceCategory;Ljava/lang/String;I)V
+ 
++    invoke-static {p0, v2}, Lcom/android/camera/watermark/CustomWatermarkHelper;->addPreference(Lcom/android/camera/fragment/settings/BasePreferenceFragment;Landroidx/preference/PreferenceCategory;)V
++
+     :cond_0
+     iget-object v4, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->x:Lv2/f;
+ 
+diff --git a/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$1.smali b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$1.smali
+new file mode 100755
+index 00000000..8fd58d75
+--- /dev/null
++++ b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$1.smali
+@@ -0,0 +1,46 @@
++.class Lcom/android/camera/watermark/CustomWatermarkHelper$1;
++.super Ljava/lang/Object;
++.implements Landroid/content/DialogInterface$OnClickListener;
++
++.field final synthetic val$activity:Landroid/app/Activity;
++.field final synthetic val$current:Ljava/lang/String;
++.field final synthetic val$pref:Landroidx/preference/Preference;
++
++.method constructor <init>(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    .locals 0
++
++    iput-object p1, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$1;->val$activity:Landroid/app/Activity;
++    iput-object p2, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$1;->val$pref:Landroidx/preference/Preference;
++    iput-object p3, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$1;->val$current:Ljava/lang/String;
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++    return-void
++.end method
++
++.method public onClick(Landroid/content/DialogInterface;I)V
++    .locals 2
++
++    invoke-interface {p1}, Landroid/content/DialogInterface;->dismiss()V
++    iget-object p1, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$1;->val$activity:Landroid/app/Activity;
++    iget-object v0, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$1;->val$pref:Landroidx/preference/Preference;
++    if-nez p2, :cond_0
++    const-string v1, ""
++    invoke-static {p1, v0, v1}, Lcom/android/camera/watermark/CustomWatermarkHelper;->apply(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    goto :goto_0
++    :cond_0
++    const/4 v1, 0x1
++    if-ne p2, v1, :cond_1
++    const-string v1, "REDMI Turbo 4 Pro"
++    invoke-static {p1, v0, v1}, Lcom/android/camera/watermark/CustomWatermarkHelper;->apply(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    goto :goto_0
++    :cond_1
++    const/4 v1, 0x2
++    if-ne p2, v1, :cond_2
++    const-string v1, "iPhone69"
++    invoke-static {p1, v0, v1}, Lcom/android/camera/watermark/CustomWatermarkHelper;->apply(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    goto :goto_0
++    :cond_2
++    iget-object v1, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$1;->val$current:Ljava/lang/String;
++    invoke-static {p1, v0, v1}, Lcom/android/camera/watermark/CustomWatermarkHelper;->showCustomInputDialog(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    :goto_0
++    return-void
++.end method
+diff --git a/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$2.smali b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$2.smali
+new file mode 100755
+index 00000000..5aa2ff8d
+--- /dev/null
++++ b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper$2.smali
+@@ -0,0 +1,32 @@
++.class Lcom/android/camera/watermark/CustomWatermarkHelper$2;
++.super Ljava/lang/Object;
++.implements Landroid/content/DialogInterface$OnClickListener;
++
++.field final synthetic val$activity:Landroid/app/Activity;
++.field final synthetic val$edit:Landroid/widget/EditText;
++.field final synthetic val$pref:Landroidx/preference/Preference;
++
++.method constructor <init>(Landroid/app/Activity;Landroidx/preference/Preference;Landroid/widget/EditText;)V
++    .locals 0
++
++    iput-object p1, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$2;->val$activity:Landroid/app/Activity;
++    iput-object p2, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$2;->val$pref:Landroidx/preference/Preference;
++    iput-object p3, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$2;->val$edit:Landroid/widget/EditText;
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++    return-void
++.end method
++
++.method public onClick(Landroid/content/DialogInterface;I)V
++    .locals 2
++
++    iget-object p2, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$2;->val$edit:Landroid/widget/EditText;
++    invoke-virtual {p2}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
++    move-result-object p2
++    invoke-interface {p2}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
++    move-result-object p2
++    iget-object v0, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$2;->val$activity:Landroid/app/Activity;
++    iget-object v1, p0, Lcom/android/camera/watermark/CustomWatermarkHelper$2;->val$pref:Landroidx/preference/Preference;
++    invoke-static {v0, v1, p2}, Lcom/android/camera/watermark/CustomWatermarkHelper;->apply(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    invoke-interface {p1}, Landroid/content/DialogInterface;->dismiss()V
++    return-void
++.end method
+diff --git a/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali
+new file mode 100755
+index 00000000..a3d3132a
+--- /dev/null
++++ b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali
+@@ -0,0 +1,329 @@
++.class public final Lcom/android/camera/watermark/CustomWatermarkHelper;
++.super Ljava/lang/Object;
++
++.field private static final PREFS_NAME:Ljava/lang/String; = "camera_zoom_mod_prefs"
++.field private static final KEY_WATERMARK:Ljava/lang/String; = "custom_watermark_device"
++.field private static final KEY_PREF:Ljava/lang/String; = "pref_mod_device_watermark"
++.field private static volatile appContext:Landroid/content/Context;
++
++.method private constructor <init>()V
++    .locals 0
++
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++    return-void
++.end method
++
++.method public static init(Landroid/content/Context;)V
++    .locals 1
++
++    if-eqz p0, :cond_1
++    invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
++    move-result-object v0
++    if-eqz v0, :cond_0
++    move-object p0, v0
++    :cond_0
++    sput-object p0, Lcom/android/camera/watermark/CustomWatermarkHelper;->appContext:Landroid/content/Context;
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getOverrideOrNull()Ljava/lang/String;
++    move-result-object v0
++    if-eqz v0, :cond_1
++    sput-object v0, Lv7/c;->h:Ljava/lang/String;
++    :cond_1
++    return-void
++.end method
++
++.method public static isTargetProp(Ljava/lang/String;)Z
++    .locals 2
++
++    const/4 v0, 0x0
++    if-nez p0, :cond_0
++    return v0
++    :cond_0
++    const-string v1, "ro.product.marketname"
++    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++    move-result v1
++    if-nez v1, :cond_1
++    const-string v1, "ro.product.odm.marketname"
++    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++    move-result v1
++    if-nez v1, :cond_1
++    const-string v1, "ro.product.vendor.marketname"
++    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++    move-result v1
++    if-nez v1, :cond_1
++    const-string v1, "ro.product.model"
++    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++    move-result v1
++    if-eqz v1, :cond_2
++    :cond_1
++    const/4 v0, 0x1
++    :cond_2
++    return v0
++.end method
++
++.method public static getOverrideOrNull()Ljava/lang/String;
++    .locals 4
++
++    sget-object v0, Lcom/android/camera/watermark/CustomWatermarkHelper;->appContext:Landroid/content/Context;
++    const/4 v1, 0x0
++    if-nez v0, :cond_0
++    return-object v1
++    :cond_0
++    const-string v2, "camera_zoom_mod_prefs"
++    const/4 v3, 0x0
++    invoke-virtual {v0, v2, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
++    move-result-object v0
++    if-nez v0, :cond_1
++    return-object v1
++    :cond_1
++    const-string v2, "custom_watermark_device"
++    const-string v3, ""
++    invoke-interface {v0, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++    move-result-object v0
++    if-nez v0, :cond_2
++    return-object v1
++    :cond_2
++    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
++    move-result-object v0
++    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
++    move-result v2
++    if-eqz v2, :cond_3
++    return-object v1
++    :cond_3
++    return-object v0
++.end method
++
++.method public static getDisplaySummary()Ljava/lang/String;
++    .locals 1
++
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getOverrideOrNull()Ljava/lang/String;
++    move-result-object v0
++    if-nez v0, :cond_0
++    const-string v0, "POCO F7"
++    :cond_0
++    return-object v0
++.end method
++
++.method public static addPreference(Lcom/android/camera/fragment/settings/BasePreferenceFragment;Landroidx/preference/PreferenceCategory;)V
++    .locals 2
++
++    if-eqz p0, :cond_0
++    if-nez p1, :cond_1
++    :cond_0
++    return-void
++    :cond_1
++    new-instance v0, Lcom/android/camera/ui/ValuePreference;
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireActivity()Landroidx/fragment/app/FragmentActivity;
++    move-result-object v1
++    invoke-direct {v0, v1}, Lcom/android/camera/ui/ValuePreference;-><init>(Landroidx/fragment/app/FragmentActivity;)V
++    const-string v1, "pref_mod_device_watermark"
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setKey(Ljava/lang/String;)V
++    const-string v1, "Custom watermark"
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setTitle(Ljava/lang/CharSequence;)V
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getDisplaySummary()Ljava/lang/String;
++    move-result-object v1
++    invoke-virtual {v0, v1}, Lmiuix/preference/TextPreference;->setText(Ljava/lang/String;)V
++    const/4 v1, 0x0
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setPersistent(Z)V
++    invoke-virtual {v0, p0}, Landroidx/preference/Preference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
++    invoke-virtual {p1, v0}, Landroidx/preference/PreferenceGroup;->addPreference(Landroidx/preference/Preference;)Z
++    return-void
++.end method
++
++.method public static showDialogForFragment(Lcom/android/camera/fragment/settings/BasePreferenceFragment;)V
++    .locals 3
++
++    if-nez p0, :cond_0
++    return-void
++    :cond_0
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireActivity()Landroidx/fragment/app/FragmentActivity;
++    move-result-object v0
++    iget-object v1, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->w:Landroidx/preference/PreferenceScreen;
++    const-string v2, "pref_mod_device_watermark"
++    invoke-virtual {v1, v2}, Landroidx/preference/PreferenceGroup;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
++    move-result-object v1
++    invoke-static {v0, v1}, Lcom/android/camera/watermark/CustomWatermarkHelper;->showDialog(Landroid/app/Activity;Landroidx/preference/Preference;)V
++    return-void
++.end method
++
++.method public static showDialog(Landroid/app/Activity;Landroidx/preference/Preference;)V
++    .locals 8
++
++    if-nez p0, :cond_0
++    return-void
++    :cond_0
++    invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->init(Landroid/content/Context;)V
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getOverrideOrNull()Ljava/lang/String;
++    move-result-object v0
++    const/4 v1, 0x4
++    new-array v1, v1, [Ljava/lang/CharSequence;
++    const/4 v2, 0x0
++    const-string v3, "POCO F7"
++    aput-object v3, v1, v2
++    const/4 v4, 0x1
++    const-string v5, "REDMI Turbo 4 Pro"
++    aput-object v5, v1, v4
++    const/4 v6, 0x2
++    const-string v7, "iPhone69"
++    aput-object v7, v1, v6
++    const/4 v4, 0x3
++    const-string v6, "Custom..."
++    aput-object v6, v1, v4
++
++    if-eqz v0, :cond_4
++    invoke-virtual {v3, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++    move-result v3
++    if-eqz v3, :cond_1
++    goto :goto_0
++    :cond_1
++    invoke-virtual {v5, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++    move-result v2
++    if-eqz v2, :cond_2
++    const/4 v2, 0x1
++    goto :goto_0
++    :cond_2
++    invoke-virtual {v7, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++    move-result v2
++    if-eqz v2, :cond_3
++    const/4 v2, 0x2
++    goto :goto_0
++    :cond_3
++    const/4 v2, 0x3
++    :cond_4
++    :goto_0
++    new-instance v3, Lcom/android/camera/watermark/CustomWatermarkHelper$1;
++    invoke-direct {v3, p0, p1, v0}, Lcom/android/camera/watermark/CustomWatermarkHelper$1;-><init>(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    new-instance v4, Landroid/app/AlertDialog$Builder;
++    invoke-direct {v4, p0}, Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
++    const-string v5, "Custom watermark"
++    invoke-virtual {v4, v5}, Landroid/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
++    invoke-virtual {v4, v1, v2, v3}, Landroid/app/AlertDialog$Builder;->setSingleChoiceItems([Ljava/lang/CharSequence;ILandroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
++    const-string v5, "Cancel"
++    const/4 v6, 0x0
++    invoke-virtual {v4, v5, v6}, Landroid/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
++    invoke-virtual {v4}, Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
++    return-void
++.end method
++
++.method public static showCustomInputDialog(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    .locals 4
++
++    new-instance v0, Landroid/widget/EditText;
++    invoke-direct {v0, p0}, Landroid/widget/EditText;-><init>(Landroid/content/Context;)V
++    const/4 v1, 0x1
++    invoke-virtual {v0, v1}, Landroid/widget/TextView;->setSingleLine(Z)V
++    const-string v2, "Enter device watermark name"
++    invoke-virtual {v0, v2}, Landroid/widget/TextView;->setHint(Ljava/lang/CharSequence;)V
++    if-eqz p2, :cond_0
++    invoke-virtual {v0, p2}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
++    invoke-virtual {p2}, Ljava/lang/String;->length()I
++    move-result v2
++    invoke-virtual {v0, v2}, Landroid/widget/EditText;->setSelection(I)V
++    :cond_0
++    new-instance v2, Landroid/widget/LinearLayout;
++    invoke-direct {v2, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
++    invoke-virtual {v2, v1}, Landroid/widget/LinearLayout;->setOrientation(I)V
++    const/16 v1, 0x30
++    const/16 v3, 0x18
++    invoke-virtual {v2, v1, v3, v1, v3}, Landroid/view/View;->setPadding(IIII)V
++    invoke-virtual {v2, v0}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
++
++    new-instance v1, Lcom/android/camera/watermark/CustomWatermarkHelper$2;
++    invoke-direct {v1, p0, p1, v0}, Lcom/android/camera/watermark/CustomWatermarkHelper$2;-><init>(Landroid/app/Activity;Landroidx/preference/Preference;Landroid/widget/EditText;)V
++    new-instance v0, Landroid/app/AlertDialog$Builder;
++    invoke-direct {v0, p0}, Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
++    const-string v3, "Custom watermark"
++    invoke-virtual {v0, v3}, Landroid/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
++    invoke-virtual {v0, v2}, Landroid/app/AlertDialog$Builder;->setView(Landroid/view/View;)Landroid/app/AlertDialog$Builder;
++    const-string v2, "OK"
++    invoke-virtual {v0, v2, v1}, Landroid/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
++    const-string v1, "Cancel"
++    const/4 v2, 0x0
++    invoke-virtual {v0, v1, v2}, Landroid/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
++    invoke-virtual {v0}, Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
++    return-void
++.end method
++
++.method public static apply(Landroid/app/Activity;Landroidx/preference/Preference;Ljava/lang/String;)V
++    .locals 3
++
++    if-nez p2, :cond_0
++    const-string p2, ""
++    :cond_0
++    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
++    move-result-object p2
++    if-eqz p0, :cond_1
++    invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->init(Landroid/content/Context;)V
++    const-string v0, "camera_zoom_mod_prefs"
++    const/4 v1, 0x0
++    invoke-virtual {p0, v0, v1}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
++    move-result-object v0
++    if-eqz v0, :cond_1
++    invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
++    move-result-object v0
++    const-string v1, "custom_watermark_device"
++    invoke-interface {v0, v1, p2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++    move-result-object v0
++    invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->commit()Z
++    :cond_1
++    invoke-virtual {p2}, Ljava/lang/String;->isEmpty()Z
++    move-result v0
++    if-eqz v0, :cond_2
++    sget-object v0, Landroid/os/Build;->MODEL:Ljava/lang/String;
++    const-string v1, "ro.product.marketname"
++    invoke-static {v1, v0}, LZb/f;->b(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++    move-result-object v0
++    sput-object v0, Lv7/c;->h:Ljava/lang/String;
++    goto :goto_0
++    :cond_2
++    sput-object p2, Lv7/c;->h:Ljava/lang/String;
++    :goto_0
++    if-eqz p1, :cond_3
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getDisplaySummary()Ljava/lang/String;
++    move-result-object v0
++    instance-of v1, p1, Lmiuix/preference/TextPreference;
++    if-eqz v1, :cond_cw_sum
++    check-cast p1, Lmiuix/preference/TextPreference;
++    invoke-virtual {p1, v0}, Lmiuix/preference/TextPreference;->setText(Ljava/lang/String;)V
++    goto :goto_cw_upd
++    :cond_cw_sum
++    invoke-virtual {p1, v0}, Landroidx/preference/Preference;->setSummary(Ljava/lang/CharSequence;)V
++    :goto_cw_upd
++    :cond_3
++    return-void
++.end method
++
++.method public static getWatermarkPairOrNull()[Ljava/lang/String;
++    .locals 5
++
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getOverrideOrNull()Ljava/lang/String;
++    move-result-object v0
++    if-nez v0, :cond_0
++    const/4 v0, 0x0
++    return-object v0
++    :cond_0
++    const/16 v1, 0x20
++    invoke-virtual {v0, v1}, Ljava/lang/String;->indexOf(I)I
++    move-result v1
++    const/4 v2, 0x2
++    new-array v2, v2, [Ljava/lang/String;
++    if-lez v1, :cond_1
++    const/4 v3, 0x0
++    invoke-virtual {v0, v3, v1}, Ljava/lang/String;->substring(II)Ljava/lang/String;
++    move-result-object v4
++    aput-object v4, v2, v3
++    add-int/lit8 v1, v1, 0x1
++    invoke-virtual {v0, v1}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++    move-result-object v0
++    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
++    move-result-object v4
++    const/4 v3, 0x1
++    aput-object v4, v2, v3
++    return-object v2
++    :cond_1
++    const/4 v3, 0x0
++    aput-object v0, v2, v3
++    const/4 v3, 0x1
++    const-string v4, ""
++    aput-object v4, v2, v3
++    return-object v2
++.end method
+diff --git a/smali_classes4/Zb/f.smali b/smali_classes4/Zb/f.smali
+index 8d67ad40..de265e35 100644
+--- a/smali_classes4/Zb/f.smali
++++ b/smali_classes4/Zb/f.smali
+@@ -50,6 +50,21 @@
+ .method public static a(Ljava/lang/String;)Ljava/lang/String;
+     .locals 4
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->isTargetProp(Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_cw_a
++
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getOverrideOrNull()Ljava/lang/String;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_cw_a
++
++    return-object v0
++
++    :cond_cw_a
+     const/4 v0, 0x0
+ 
+     :try_start_0
+@@ -104,6 +119,21 @@
+ .method public static b(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+     .locals 4
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->isTargetProp(Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_cw_b
++
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getOverrideOrNull()Ljava/lang/String;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_cw_b
++
++    return-object v0
++
++    :cond_cw_b
+     const-class v0, Ljava/lang/String;
+ 
+     :try_start_0
+diff --git a/smali_classes5/v7/b.smali b/smali_classes5/v7/b.smali
+index d3fff310..6768411a 100644
+--- a/smali_classes5/v7/b.smali
++++ b/smali_classes5/v7/b.smali
+@@ -3234,6 +3234,15 @@
+ .method public final m()[Ljava/lang/String;
+     .locals 10
+ 
++    invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getWatermarkPairOrNull()[Ljava/lang/String;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_cw_m
++
++    return-object v0
++
++    :cond_cw_m
+     const/4 v0, 0x2
+ 
+     const/4 v1, 0x1
+diff --git a/smali_classes5/v7/c.smali b/smali_classes5/v7/c.smali
+index 257007b1..3c48163b 100644
+--- a/smali_classes5/v7/c.smali
++++ b/smali_classes5/v7/c.smali
+@@ -17,7 +17,7 @@
+ 
+ .field public static final g:Ljava/lang/String;
+ 
+-.field public static final h:Ljava/lang/String;
++.field public static h:Ljava/lang/String;
+ 
+ .field public static final i:Z
+ 
+-- 
+2.43.0
+
