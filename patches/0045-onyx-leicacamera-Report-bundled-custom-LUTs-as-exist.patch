@@ -1,0 +1,38 @@
+From 5f02b500430410aa57ceba74b750d6217bb32c30 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 19 Dec 2026 20:57:45 +0000
+Subject: [PATCH 45/45] onyx-leicacamera: Report bundled custom LUTs as
+ existing in FilterDataSource
+
+Short-circuit FilterDataSource.isResourceExist when FilterPatch.isCustomFilterId matches so bundled custom LUT entries are not treated as missing downloads.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../FilterDataSource$isResourceExist$2.smali          | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/smali_classes4/com/xiaomi/camera/cloudfilter/FilterDataSource$isResourceExist$2.smali b/smali_classes4/com/xiaomi/camera/cloudfilter/FilterDataSource$isResourceExist$2.smali
+index 308ff519..cb83b22d 100644
+--- a/smali_classes4/com/xiaomi/camera/cloudfilter/FilterDataSource$isResourceExist$2.smali
++++ b/smali_classes4/com/xiaomi/camera/cloudfilter/FilterDataSource$isResourceExist$2.smali
+@@ -174,6 +174,17 @@
+ 
+     iget p0, p0, Lcom/xiaomi/camera/cloudfilter/FilterDataSource$isResourceExist$2;->$filterId:I
+ 
++    invoke-static {p0}, Lcom/leicamod/patch/FilterPatch;->isCustomFilterId(I)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_onyx_not_custom
++
++    const/4 p0, 0x1
++
++    goto :goto_0
++
++    :cond_onyx_not_custom
+     invoke-interface {p1, p0}, Lcom/xiaomi/camera/cloudfilter/database/dao/ResourceDownloadDao;->getDownloadInfo(I)Lcom/xiaomi/camera/cloudfilter/database/entity/ResourceDownloadInfo;
+ 
+     move-result-object p0
+-- 
+2.43.0
+
