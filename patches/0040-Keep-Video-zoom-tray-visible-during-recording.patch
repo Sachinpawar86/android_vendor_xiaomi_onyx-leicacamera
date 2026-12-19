@@ -1,0 +1,53 @@
+From b9ff497489b40048405b22a9ad3ba439a399212e Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 19 Dec 2026 19:01:08 +0000
+Subject: [PATCH] Keep Video zoom tray visible during recording
+
+Keep the multi-button zoom pill (0.6x/1.0x/2.0x/3.2x/5.0x) and slider enabled during rear Video recording in Lb2/w.a() instead of collapsing to a single 1x circle.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/b2/w.smali | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+
+diff --git a/smali/b2/w.smali b/smali/b2/w.smali
+index 66de9a97..caec8016 100644
+--- a/smali/b2/w.smali
++++ b/smali/b2/w.smali
+@@ -20,6 +20,33 @@
+ 
+     invoke-static {p0, v0, p1, p2}, Lb2/w;->g(ILb2/w$a;ZZ)V
+ 
++    const/16 p1, 0xa2
++
++    if-ne p0, p1, :cond_onyx_vid_spec
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Lf0/n;->K()Z
++
++    move-result p0
++
++    if-nez p0, :cond_onyx_vid_spec
++
++    const/4 p0, 0x1
++
++    iput p0, v0, Lb2/w$a;->a:I
++
++    const/4 p1, 0x0
++
++    iput-boolean p1, v0, Lb2/w$a;->b:Z
++
++    iput-boolean p0, v0, Lb2/w$a;->c:Z
++
++    iput-boolean p0, v0, Lb2/w$a;->d:Z
++
++    :cond_onyx_vid_spec
+     new-instance p0, Lcom/android/camera/ui/zoom/ZoomRatioToggleView$d;
+ 
+     iget p1, v0, Lb2/w$a;->a:I
+-- 
+2.43.0
+
