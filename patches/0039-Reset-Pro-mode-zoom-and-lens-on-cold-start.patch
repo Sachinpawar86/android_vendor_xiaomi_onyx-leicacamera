@@ -1,0 +1,55 @@
+From 89920a2131f960e689177bf9f820799b8ed72346 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 19 Dec 2026 18:49:37 +0000
+Subject: [PATCH] Reset Pro mode zoom and lens on cold start
+
+Clear pref_camera_zoom_retain_key, pref_camera_zoom_running_key, and pref_camera_manually_lens from camera_settings_simple_mode_local_0 during CameraAppImpl.attachBaseContext so Pro mode always starts at 1.0x after force-stop.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../watermark/CustomWatermarkHelper.smali     | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali
+index a3d3132a..5dea997f 100755
+--- a/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali
++++ b/smali_classes2/com/android/camera/watermark/CustomWatermarkHelper.smali
+@@ -14,7 +14,7 @@
+ .end method
+ 
+ .method public static init(Landroid/content/Context;)V
+-    .locals 1
++    .locals 2
+ 
+     if-eqz p0, :cond_1
+     invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
+@@ -28,6 +28,26 @@
+     if-eqz v0, :cond_1
+     sput-object v0, Lv7/c;->h:Ljava/lang/String;
+     :cond_1
++    sget-object p0, Lcom/android/camera/watermark/CustomWatermarkHelper;->appContext:Landroid/content/Context;
++    if-eqz p0, :cond_2
++    const-string v0, "camera_settings_simple_mode_local_0"
++    const/4 v1, 0x0
++    invoke-virtual {p0, v0, v1}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
++    move-result-object p0
++    if-eqz p0, :cond_2
++    invoke-interface {p0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
++    move-result-object p0
++    const-string v0, "pref_camera_zoom_retain_key"
++    invoke-interface {p0, v0}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++    move-result-object p0
++    const-string v0, "pref_camera_manually_lens"
++    invoke-interface {p0, v0}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++    move-result-object p0
++    const-string v0, "pref_camera_zoom_running_key"
++    invoke-interface {p0, v0}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++    move-result-object p0
++    invoke-interface {p0}, Landroid/content/SharedPreferences$Editor;->commit()Z
++    :cond_2
+     return-void
+ .end method
+ 
+-- 
+2.43.0
+
