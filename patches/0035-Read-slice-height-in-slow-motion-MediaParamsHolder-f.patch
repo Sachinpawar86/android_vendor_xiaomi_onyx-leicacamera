@@ -1,0 +1,121 @@
+From 32a779199511e537d5b0e9b4fb2644be80af7162 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 19 Dec 2026 16:14:35 +0000
+Subject: [PATCH 35/36] Read slice-height in slow-motion MediaParamsHolder for
+ padded QTI decoder buffers
+
+Adapted from yokeshiq/device-xiaomi-vermeer-miuicamera (lolipuru).
+
+On onyx, c2.qti.hevc.decoder reports height=1080 with slice-height=1088 in
+1080p/960fps slow-motion post-processing (and height=720 / slice-height=736
+at 720p), while MediaParamsHolder read MediaFormat KEY_HEIGHT instead of
+KEY_SLICE_HEIGHT, computing intervalPaddingSize=0 instead of 8 (or 16) and
+misaligning the decoded UV chroma offset before interpolation.
+
+Prefer "slice-height" when present in MediaFormat (clamping negative values
+to 0) while preserving EncoderInputFix's NV21 encoder buffer padding in
+XiaomiAlgoEncoderAsync.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../extravideo/common/MediaParamsHolder.smali | 23 +++++++++++++++++++
+ .../xaiomiAlogMedia/MediaParamsHolder.smali   | 23 +++++++++++++++++++
+ 2 files changed, 46 insertions(+)
+
+diff --git a/smali_classes4/com/miui/extravideo/common/MediaParamsHolder.smali b/smali_classes4/com/miui/extravideo/common/MediaParamsHolder.smali
+index 65ea3d67..8ed86cdc 100644
+--- a/smali_classes4/com/miui/extravideo/common/MediaParamsHolder.smali
++++ b/smali_classes4/com/miui/extravideo/common/MediaParamsHolder.smali
+@@ -88,12 +88,30 @@
+ 
+     iput v1, p0, Lcom/miui/extravideo/common/MediaParamsHolder;->leftPaddingSize:I
+ 
++    const-string/jumbo v1, "slice-height"
++
++    invoke-virtual {p1, v1}, Landroid/media/MediaFormat;->containsKey(Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-eqz v1, :cond_0
++
++    const-string/jumbo v1, "slice-height"
++
++    invoke-virtual {p1, v1}, Landroid/media/MediaFormat;->getInteger(Ljava/lang/String;)I
++
++    move-result p1
++
++    goto :goto_0
++
++    :cond_0
+     const-string v1, "height"
+ 
+     invoke-virtual {p1, v1}, Landroid/media/MediaFormat;->getInteger(Ljava/lang/String;)I
+ 
+     move-result p1
+ 
++    :goto_0
+     iget v1, p0, Lcom/miui/extravideo/common/MediaParamsHolder;->topPaddingSize:I
+ 
+     sub-int/2addr v0, v1
+@@ -104,6 +122,11 @@
+ 
+     sub-int/2addr p1, v1
+ 
++    if-gez p1, :cond_1
++
++    const/4 p1, 0x0
++
++    :cond_1
+     iput p1, p0, Lcom/miui/extravideo/common/MediaParamsHolder;->intervalPaddingSize:I
+ 
+     return-void
+diff --git a/smali_classes4/com/miui/extravideoxmalgo/xaiomiAlogMedia/MediaParamsHolder.smali b/smali_classes4/com/miui/extravideoxmalgo/xaiomiAlogMedia/MediaParamsHolder.smali
+index 5db5b386..735f0783 100644
+--- a/smali_classes4/com/miui/extravideoxmalgo/xaiomiAlogMedia/MediaParamsHolder.smali
++++ b/smali_classes4/com/miui/extravideoxmalgo/xaiomiAlogMedia/MediaParamsHolder.smali
+@@ -80,12 +80,30 @@
+ 
+     iput v1, p0, Lcom/miui/extravideoxmalgo/xaiomiAlogMedia/MediaParamsHolder;->leftPaddingSize:I
+ 
++    const-string/jumbo v1, "slice-height"
++
++    invoke-virtual {p1, v1}, Landroid/media/MediaFormat;->containsKey(Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-eqz v1, :cond_0
++
++    const-string/jumbo v1, "slice-height"
++
++    invoke-virtual {p1, v1}, Landroid/media/MediaFormat;->getInteger(Ljava/lang/String;)I
++
++    move-result p1
++
++    goto :goto_0
++
++    :cond_0
+     const-string v1, "height"
+ 
+     invoke-virtual {p1, v1}, Landroid/media/MediaFormat;->getInteger(Ljava/lang/String;)I
+ 
+     move-result p1
+ 
++    :goto_0
+     iget v1, p0, Lcom/miui/extravideoxmalgo/xaiomiAlogMedia/MediaParamsHolder;->topPaddingSize:I
+ 
+     sub-int/2addr v0, v1
+@@ -96,6 +114,11 @@
+ 
+     sub-int/2addr p1, v1
+ 
++    if-gez p1, :cond_1
++
++    const/4 p1, 0x0
++
++    :cond_1
+     iput p1, p0, Lcom/miui/extravideoxmalgo/xaiomiAlogMedia/MediaParamsHolder;->intervalPaddingSize:I
+ 
+     return-void
+-- 
+2.43.0
+
