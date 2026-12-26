@@ -1,0 +1,87 @@
+From 28b28c7daed0d0201a50d3a330b95f194f3e25d1 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 26 Dec 2026 11:24:02 +0000
+Subject: [PATCH 50/53] onyx-leicacamera: Allow Pro Video LUTs without
+ requiring 10-bit Log
+
+Enable ComponentRunningVideoLogLut (g0/o0) for Pro Video (0xb4) and Cinemaster (0xa4), remove the 10-bit Log gate in B3/D0, and show the LUT selector item in LL1/d regardless of whether Log is enabled.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/B3/D0.smali          | 12 ++++++------
+ smali/L1/d.smali           |  8 ++------
+ smali_classes2/g0/o0.smali |  2 +-
+ 3 files changed, 9 insertions(+), 13 deletions(-)
+
+diff --git a/smali/B3/D0.smali b/smali/B3/D0.smali
+index 26635696..94878766 100644
+--- a/smali/B3/D0.smali
++++ b/smali/B3/D0.smali
+@@ -3646,12 +3646,6 @@
+ 
+     move-result v0
+ 
+-    invoke-static {v0}, Lcom/android/camera/data/data/s;->X(I)Z
+-
+-    move-result v1
+-
+-    if-eqz v1, :cond_b
+-
+     invoke-static {}, La0/a;->j()Lg0/s0;
+ 
+     move-result-object v1
+@@ -3664,6 +3658,12 @@
+ 
+     check-cast v1, Lg0/o0;
+ 
++    invoke-virtual {v1, v0}, Lg0/o0;->isSupportMode(I)Z
++
++    move-result v2
++
++    if-eqz v2, :cond_b
++
+     invoke-virtual {v1, v0}, Lg0/o0;->i(I)Lcom/android/camera/ui/lut/a;
+ 
+     move-result-object v0
+diff --git a/smali/L1/d.smali b/smali/L1/d.smali
+index 72a90694..ba9b50e4 100644
+--- a/smali/L1/d.smali
++++ b/smali/L1/d.smali
+@@ -319,9 +319,7 @@
+ 
+     const/16 v0, 0xb4
+ 
+-    invoke-static {v0}, Lcom/android/camera/data/data/s;->X(I)Z
+-
+-    move-result v1
++    const/4 v1, 0x1
+ 
+     if-eqz v1, :cond_0
+ 
+@@ -375,9 +373,7 @@
+ 
+     iput v4, v3, Lq2/a$a;->g:I
+ 
+-    invoke-static {v0}, Lcom/android/camera/data/data/s;->X(I)Z
+-
+-    move-result v4
++    const/4 v4, 0x1
+ 
+     if-eqz v4, :cond_1
+ 
+diff --git a/smali_classes2/g0/o0.smali b/smali_classes2/g0/o0.smali
+index c40b0780..2ba27bfc 100644
+--- a/smali_classes2/g0/o0.smali
++++ b/smali_classes2/g0/o0.smali
+@@ -154,7 +154,7 @@
+ .method public final isSwitchOn(I)Z
+     .locals 0
+ 
+-    invoke-static {p1}, Lcom/android/camera/data/data/s;->X(I)Z
++    invoke-virtual {p0, p1}, Lg0/o0;->isSupportMode(I)Z
+ 
+     move-result p1
+ 
+-- 
+2.43.0
+
