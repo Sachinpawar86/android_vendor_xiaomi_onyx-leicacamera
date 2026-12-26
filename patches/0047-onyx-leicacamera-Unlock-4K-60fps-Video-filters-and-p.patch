@@ -1,0 +1,124 @@
+From 05ffb0e81e83982687cbd30117379a827ed68ca3 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 26 Dec 2026 11:24:02 +0000
+Subject: [PATCH 47/53] onyx-leicacamera: Unlock 4K 60fps Video filters and
+ preserve filters on quality switch
+
+Remove the Video filter quality downgrade/disable guards in c0/j0.smali (including bypassing the A.I() 1080p 30fps cap) and B3/D0.smali (including preserving active Video filters when switching to 4K), and route active-filter Video (including 60fps) in d1/a.smali through operating mode 0x8019 while keeping filter-free pure EIS Video on native 0x8004 (or 0x803c) for full 60fps recording and preview.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/B3/D0.smali | 18 ------------------
+ smali/c0/j0.smali | 16 +++-------------
+ smali/d1/a.smali  | 11 +++++++++--
+ 3 files changed, 12 insertions(+), 33 deletions(-)
+
+diff --git a/smali/B3/D0.smali b/smali/B3/D0.smali
+index 9fd52f26..6036e42d 100644
+--- a/smali/B3/D0.smali
++++ b/smali/B3/D0.smali
+@@ -6566,8 +6566,6 @@
+ 
+     invoke-virtual/range {p0 .. p0}, LB3/D0;->Ba()V
+ 
+-    invoke-static {v3}, Lcom/android/camera/data/data/h;->u1(I)V
+-
+     invoke-static {}, LB3/D0;->I9()V
+ 
+     iget-object v3, v4, Lv7/b;->e:Ldevice_common;
+@@ -7000,22 +6998,6 @@
+ 
+     if-eqz v3, :cond_3b
+ 
+-    invoke-static {}, Lcom/android/camera/data/data/h;->h1()Z
+-
+-    move-result v3
+-
+-    if-eqz v3, :cond_3b
+-
+-    iget-object v3, v5, Lc0/j0;->b:Landroid/util/SparseBooleanArray;
+-
+-    if-eqz v3, :cond_4a
+-
+-    invoke-virtual {v3, v13}, Landroid/util/SparseBooleanArray;->get(I)Z
+-
+-    move-result v3
+-
+-    if-eqz v3, :cond_4a
+-
+     goto/16 :goto_10
+ 
+     :cond_4a
+diff --git a/smali/c0/j0.smali b/smali/c0/j0.smali
+index 6bbb4964..6098ec1e 100644
+--- a/smali/c0/j0.smali
++++ b/smali/c0/j0.smali
+@@ -4289,7 +4289,7 @@
+ 
+     const/16 v2, 0x500
+ 
+-    if-eqz v18, :cond_c
++    goto :cond_c
+ 
+     if-eq v5, v3, :cond_c
+ 
+@@ -4384,7 +4384,7 @@
+ 
+     move-result v20
+ 
+-    if-nez v20, :cond_d
++    if-nez v20, :cond_e
+ 
+     invoke-static {}, Lcom/android/camera/data/data/h;->h1()Z
+ 
+@@ -4997,17 +4997,7 @@
+     const/4 v5, 0x0
+ 
+     :goto_19
+-    invoke-static {v0, v5}, Lcom/android/camera/data/data/h;->q0(ILcom/android/camera/fragment/beauty/r;)Z
+-
+-    move-result v5
+-
+-    if-eqz v5, :cond_2a
+-
+-    invoke-static {}, Lcom/android/camera/data/data/h;->h1()Z
+-
+-    move-result v5
+-
+-    if-nez v5, :cond_24
++    goto :cond_24
+ 
+     :cond_2a
+     const/16 v5, 0x600
+diff --git a/smali/d1/a.smali b/smali/d1/a.smali
+index 5c82e91b..f34d1cac 100644
+--- a/smali/d1/a.smali
++++ b/smali/d1/a.smali
+@@ -313,7 +313,7 @@
+ 
+     iget-boolean v8, p1, Ld1/m;->k:Z
+ 
+-    if-eqz v8, :cond_11
++    if-eqz v8, :cond_mf_eis
+ 
+     iget-object v7, v7, Lv7/b;->e:Ldevice_common;
+ 
+@@ -321,7 +321,14 @@
+ 
+     move-result v7
+ 
+-    if-nez v7, :cond_11
++    if-nez v7, :cond_mf_eis
++
++    goto :cond_a
++
++    :cond_mf_eis
++    move v2, v3
++
++    goto :cond_11
+ 
+     :cond_a
+     move v3, v4
+-- 
+2.43.0
+
