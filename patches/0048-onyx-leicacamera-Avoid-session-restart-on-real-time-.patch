@@ -1,0 +1,35 @@
+From e561386b1c5fdd5ae9a071ebc7f5513970b288d1 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 26 Dec 2026 11:24:02 +0000
+Subject: [PATCH 48/53] onyx-leicacamera: Avoid session restart on real-time
+ Video filter switch
+
+Skip the configChange s(IZ) session restart in B3/D0.setMasterFilter() when swapping between active Video filters on N5() devices while preserving the session restart when toggling between STD (0) and an active filter (0x8004 <-> 0x8019).
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/B3/D0.smali | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/smali/B3/D0.smali b/smali/B3/D0.smali
+index 6036e42d..26635696 100644
+--- a/smali/B3/D0.smali
++++ b/smali/B3/D0.smali
+@@ -15513,6 +15513,14 @@
+ 
+     move-result v0
+ 
++    iget-object v4, v1, Lv7/b;->e:Ldevice_common;
++
++    invoke-virtual {v4}, Ldevice_common;->N5()Z
++
++    move-result v4
++
++    if-nez v4, :cond_10
++
+     if-eqz v0, :cond_10
+ 
+     :cond_f
+-- 
+2.43.0
+
