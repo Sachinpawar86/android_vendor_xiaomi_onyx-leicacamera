@@ -1,0 +1,174 @@
+From c0286a74fa6f95c9c09d8cc78cd9e374b8714264 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 26 Dec 2026 11:24:02 +0000
+Subject: [PATCH 52/53] onyx-leicacamera: Enable Front camera in Pro Photo and
+ Pro Video modes
+
+Allow Front camera persistence for 0xa7/0xb4 in DataItemGlobal (f0/n) and FunctionCameraPrepare (F3/b), add camera picker 0xc1 to Pro Photo/Pro Video bottom UI (K1/c, L1/d), clear manual lens entries on Front in c0/C0, and select SingleFront operating mode 0x9001 in K1/e.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/F3/b.smali          |  2 --
+ smali/K1/c.smali          |  2 +-
+ smali/K1/e.smali          | 17 +++++++++++++++++
+ smali/L1/d.smali          |  4 ++--
+ smali/c0/C0.smali         | 38 ++++++++++++++++++++++++++++++++++++++
+ smali_classes2/f0/n.smali |  4 ----
+ 6 files changed, 58 insertions(+), 9 deletions(-)
+
+diff --git a/smali/F3/b.smali b/smali/F3/b.smali
+index 8d75cdaf..890d87d0 100644
+--- a/smali/F3/b.smali
++++ b/smali/F3/b.smali
+@@ -1436,8 +1436,6 @@
+ 
+     if-eq v4, v2, :cond_22
+ 
+-    if-eq v4, v1, :cond_22
+-
+     const/16 v1, 0xab
+ 
+     if-eq v4, v1, :cond_21
+diff --git a/smali/K1/c.smali b/smali/K1/c.smali
+index 0b74371f..28d16b72 100644
+--- a/smali/K1/c.smali
++++ b/smali/K1/c.smali
+@@ -271,7 +271,7 @@
+ 
+     move-result v3
+ 
+-    const/16 v4, 0xd2
++    const/16 v4, 0xc1
+ 
+     if-eqz v3, :cond_0
+ 
+diff --git a/smali/K1/e.smali b/smali/K1/e.smali
+index 95c7feda..b05fc45f 100644
+--- a/smali/K1/e.smali
++++ b/smali/K1/e.smali
+@@ -104,6 +104,23 @@
+ 
+     if-eqz v0, :cond_5
+ 
++    invoke-virtual {p1}, Ld1/l;->a()Z
++
++    move-result v0
++
++    if-eqz v0, :cond_front_skip
++
++    iget-object p0, p0, Ld1/d;->a:Ljava/lang/String;
++
++    const-string p1, "getOperatingMode: Front Manual -> 0x9001"
++
++    invoke-static {p0, p1}, Lcom/android/camera/log/LogK;->i(Ljava/lang/String;Ljava/lang/String;)V
++
++    const p0, 0x9001
++
++    goto/16 :goto_0
++
++    :cond_front_skip
+     invoke-static {}, Lcom/android/camera/data/data/k;->a0()Z
+ 
+     move-result v0
+diff --git a/smali/L1/d.smali b/smali/L1/d.smali
+index ba9b50e4..e2ae4646 100644
+--- a/smali/L1/d.smali
++++ b/smali/L1/d.smali
+@@ -651,12 +651,12 @@
+ 
+     if-eqz v3, :cond_0
+ 
+-    const/16 v3, 0xc2
++    const/16 v3, 0xc1
+ 
+     goto :goto_0
+ 
+     :cond_0
+-    const/16 v3, 0xc0
++    const/16 v3, 0xc1
+ 
+     :goto_0
+     invoke-virtual {v2, v3}, LW1/G$a;->b(I)V
+diff --git a/smali/c0/C0.smali b/smali/c0/C0.smali
+index b949d502..230850fb 100644
+--- a/smali/c0/C0.smali
++++ b/smali/c0/C0.smali
+@@ -636,6 +636,17 @@
+     .annotation build Lcom/android/camera/jacoco/JacocoForceIgnore;
+     .end annotation
+ 
++    iget v0, p0, Lc0/C0;->a:I
++
++    const/4 v1, 0x1
++
++    if-ne v0, v1, :cond_front_valid_skip
++
++    const/4 v0, 0x0
++
++    return v0
++
++    :cond_front_valid_skip
+     invoke-static {p1}, Lc0/C0;->k(I)Lc0/C0$c;
+ 
+     move-result-object v0
+@@ -801,6 +812,33 @@
+     goto :goto_1
+ 
+     :cond_0
++    iget v0, p0, Lc0/C0;->a:I
++
++    const/4 v2, 0x1
++
++    if-ne v0, v2, :cond_front_lens_ok
++
++    new-instance p1, Lc0/C0$c;
++
++    invoke-direct {p1}, Ljava/lang/Object;-><init>()V
++
++    new-instance v0, Ljava/util/LinkedHashMap;
++
++    invoke-direct {v0}, Ljava/util/LinkedHashMap;-><init>()V
++
++    iput-object v0, p1, Lc0/C0$c;->a:Ljava/util/LinkedHashMap;
++
++    iput-object p1, p0, Lc0/C0;->b:Lc0/C0$c;
++
++    invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
++
++    move-result-object p1
++
++    iput-object p1, p0, Lcom/android/camera/data/data/c;->mItems:Ljava/util/List;
++
++    return-void
++
++    :cond_front_lens_ok
+     iget-object p1, p0, Lcom/android/camera/data/data/c;->TAG:Ljava/lang/String;
+ 
+     new-instance v0, Ljava/lang/StringBuilder;
+diff --git a/smali_classes2/f0/n.smali b/smali_classes2/f0/n.smali
+index 6a69e993..16facaea 100644
+--- a/smali_classes2/f0/n.smali
++++ b/smali_classes2/f0/n.smali
+@@ -254,9 +254,7 @@
+ 
+     if-eq p1, v0, :cond_e
+ 
+-    const/16 v0, 0xb4
+ 
+-    if-eq p1, v0, :cond_f
+ 
+     const/16 v0, 0xb6
+ 
+@@ -282,9 +280,7 @@
+ 
+     if-eq p1, v0, :cond_f
+ 
+-    const/16 v0, 0xa7
+ 
+-    if-eq p1, v0, :cond_f
+ 
+     const/16 v0, 0xaf
+ 
+-- 
+2.43.0
+
