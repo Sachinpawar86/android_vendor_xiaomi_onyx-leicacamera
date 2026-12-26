@@ -1,0 +1,195 @@
+From 207f2166b9eb17cec6b746d12c6c93de14452711 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 26 Dec 2026 11:24:02 +0000
+Subject: [PATCH 51/53] onyx-leicacamera: Enable 2.0x ISZ zoom pill and fix
+ cross-lens pill selection
+
+Append 2.0f to the Pro Photo (0xa7) and Pro Video (0xb4) optical zoom pill array in h.N(I)[F when no physical auxiliary tele camera is present (LG3/f.j() < 0), keep ZoomRatioToggleView pill selection synced for wide >= 2.0x, and bypass SmoothZoomHelper in X5/f.e0() when crossing 1.0x across standalone physical lenses.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/X5/f.smali                              | 71 ++++++++++++++++++-
+ smali/com/android/camera/data/data/h.smali    | 14 +++-
+ .../camera/ui/zoom/ZoomRatioToggleView.smali  | 37 ++++++++++
+ 3 files changed, 119 insertions(+), 3 deletions(-)
+
+diff --git a/smali/X5/f.smali b/smali/X5/f.smali
+index 03941437..0b889f8a 100644
+--- a/smali/X5/f.smali
++++ b/smali/X5/f.smali
+@@ -4438,8 +4438,77 @@
+ .end method
+ 
+ .method public e0(FI)Z
+-    .locals 2
++    .locals 3
++
++    iget v0, p0, LX5/f;->c:I
++
++    invoke-static {v0}, Lcom/android/camera/data/data/p;->n(I)Z
++
++    move-result v0
++
++    if-nez v0, :cond_chk_cross
++
++    iget-object v0, p0, LX5/f;->b:Ljava/lang/ref/WeakReference;
++
++    if-eqz v0, :cond_not_pro_cross
++
++    invoke-virtual {v0}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Lcom/android/camera/module/J;
++
++    if-eqz v0, :cond_not_pro_cross
++
++    invoke-interface {v0}, Lcom/android/camera/module/J;->getCameraManager()Lt3/j;
++
++    move-result-object v1
++
++    if-eqz v1, :cond_not_pro_cross
++
++    invoke-interface {v1}, Lt3/j;->z0()Z
++
++    move-result v0
++
++    if-nez v0, :cond_not_pro_cross
++
++    invoke-interface {v1}, Lt3/j;->getActualCameraId()I
++
++    move-result v0
++
++    invoke-static {v0}, LG3/f;->e0(I)Z
++
++    move-result v0
++
++    if-nez v0, :cond_not_pro_cross
++
++    :cond_chk_cross
++    const/high16 v0, 0x3f800000    # 1.0f
++
++    iget v1, p0, LX5/f;->j:F
++
++    cmpg-float v2, v1, v0
++
++    if-gez v2, :cond_chk_down
++
++    cmpl-float v0, p1, v0
++
++    if-ltz v0, :cond_not_pro_cross
++
++    goto :cond_0
++
++    :cond_chk_down
++    cmpl-float v1, v1, v0
++
++    if-ltz v1, :cond_not_pro_cross
++
++    cmpg-float v0, p1, v0
++
++    if-gez v0, :cond_not_pro_cross
++
++    goto :cond_0
+ 
++    :cond_not_pro_cross
+     invoke-static {}, Lcom/android/camera/zoom/SmoothZoomHelper;->isEnabled()Z
+ 
+     move-result v0
+diff --git a/smali/com/android/camera/data/data/h.smali b/smali/com/android/camera/data/data/h.smali
+index fbba00e0..f01bacc1 100644
+--- a/smali/com/android/camera/data/data/h.smali
++++ b/smali/com/android/camera/data/data/h.smali
+@@ -1857,7 +1857,7 @@
+ 
+     move-result v1
+ 
+-    if-eqz v1, :cond_8
++    if-eqz v1, :cond_add2x
+ 
+     invoke-static {}, LG3/f;->V()LG3/f;
+ 
+@@ -1867,7 +1867,7 @@
+ 
+     move-result v1
+ 
+-    if-ltz v1, :cond_8
++    if-ltz v1, :cond_add2x
+ 
+     invoke-static {}, LZb/g;->d()F
+ 
+@@ -1879,6 +1879,16 @@
+ 
+     invoke-virtual {v4, v1}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+ 
++    goto :goto_check_5x
++
++    :cond_add2x
++    invoke-static {v3}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;
++
++    move-result-object v1
++
++    invoke-virtual {v4, v1}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
++
++    :goto_check_5x
+     :cond_8
+     invoke-virtual {v7}, Ldevice_common;->J5()Z
+ 
+diff --git a/smali_classes2/com/android/camera/ui/zoom/ZoomRatioToggleView.smali b/smali_classes2/com/android/camera/ui/zoom/ZoomRatioToggleView.smali
+index 564c3158..5982fb89 100644
+--- a/smali_classes2/com/android/camera/ui/zoom/ZoomRatioToggleView.smali
++++ b/smali_classes2/com/android/camera/ui/zoom/ZoomRatioToggleView.smali
+@@ -1035,6 +1035,26 @@
+ 
+     if-eqz v1, :cond_2
+ 
++    invoke-static {}, LG3/f;->V()LG3/f;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, LG3/f;->j()I
++
++    move-result v1
++
++    if-gez v1, :cond_1
++
++    iget v0, p0, Lcom/android/camera/ui/zoom/ZoomRatioToggleView;->j:F
++
++    const/high16 v1, 0x40000000    # 2.0f
++
++    cmpl-float v1, v0, v1
++
++    if-ltz v1, :cond_1
++
++    goto :goto_0
++
+     :cond_1
+     move v0, v2
+ 
+@@ -3159,6 +3179,23 @@
+     :goto_4
+     iget v0, p0, Lcom/android/camera/ui/zoom/ZoomRatioToggleView;->i:I
+ 
++    invoke-static {}, LG3/f;->V()LG3/f;
++
++    move-result-object v4
++
++    invoke-virtual {v4}, LG3/f;->j()I
++
++    move-result v4
++
++    if-gez v4, :cond_chk_e
++
++    invoke-virtual {p0}, Lcom/android/camera/ui/zoom/ZoomRatioToggleView;->getLensZoomIndex()I
++
++    move-result v0
++
++    goto :goto_3
++
++    :cond_chk_e
+     invoke-virtual {p0}, Lcom/android/camera/ui/zoom/ZoomRatioToggleView;->e()Z
+ 
+     move-result v4
+-- 
+2.43.0
+
