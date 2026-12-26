@@ -1,0 +1,155 @@
+From 84aad16ef0556c9aea08ee3ebd36511e3a215e2a Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 26 Dec 2026 11:24:02 +0000
+Subject: [PATCH 46/53] onyx-leicacamera: Unlock high refresh rate (120Hz) in
+ Camera window
+
+Query Display.getSupportedModes() in OnyxRefreshRateHelper.unlock() and set WindowManager.LayoutParams preferred/min/max refresh rate to the panel max (>60Hz) on Camera onResume and onWindowFocusChanged.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/com/android/camera/Camera.smali         |   4 +
+ .../camera/OnyxRefreshRateHelper.smali        | 109 ++++++++++++++++++
+ 2 files changed, 113 insertions(+)
+ create mode 100644 smali_classes5/com/android/camera/OnyxRefreshRateHelper.smali
+
+diff --git a/smali/com/android/camera/Camera.smali b/smali/com/android/camera/Camera.smali
+index 6275e238..ee29cf09 100644
+--- a/smali/com/android/camera/Camera.smali
++++ b/smali/com/android/camera/Camera.smali
+@@ -12361,6 +12361,8 @@
+ 
+     invoke-static {v1, v2, v3}, Lcom/android/camera/log/Log;->d(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)V
+ 
++    invoke-static {v0}, Lcom/android/camera/OnyxRefreshRateHelper;->unlock(Landroid/app/Activity;)V
++
+     invoke-static/range {p0 .. p0}, Ls5/c;->f(Landroid/app/Activity;)Z
+ 
+     move-result v1
+@@ -18092,6 +18094,8 @@
+ 
+     invoke-super {p0, p1}, Landroid/app/Activity;->onWindowFocusChanged(Z)V
+ 
++    invoke-static {p0}, Lcom/android/camera/OnyxRefreshRateHelper;->unlock(Landroid/app/Activity;)V
++
+     invoke-virtual {p0}, Lcom/android/camera/ActivityBase;->mj()Lcom/xiaomi/camera/base/viewmodels/CameraMainViewModel;
+ 
+     move-result-object v3
+diff --git a/smali_classes5/com/android/camera/OnyxRefreshRateHelper.smali b/smali_classes5/com/android/camera/OnyxRefreshRateHelper.smali
+new file mode 100644
+index 00000000..ff9b4ccd
+--- /dev/null
++++ b/smali_classes5/com/android/camera/OnyxRefreshRateHelper.smali
+@@ -0,0 +1,109 @@
++.class public Lcom/android/camera/OnyxRefreshRateHelper;
++.super Ljava/lang/Object;
++
++
++# direct methods
++.method public static unlock(Landroid/app/Activity;)V
++    .locals 7
++
++    if-nez p0, :cond_0
++
++    return-void
++
++    :cond_0
++    :try_start_0
++    invoke-virtual {p0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
++
++    move-result-object v0
++
++    if-nez v0, :cond_1
++
++    return-void
++
++    :cond_1
++    invoke-virtual {p0}, Landroid/app/Activity;->getDisplay()Landroid/view/Display;
++
++    move-result-object v1
++
++    if-nez v1, :cond_2
++
++    return-void
++
++    :cond_2
++    invoke-virtual {v1}, Landroid/view/Display;->getSupportedModes()[Landroid/view/Display$Mode;
++
++    move-result-object v1
++
++    if-nez v1, :cond_3
++
++    return-void
++
++    :cond_3
++    array-length v2, v1
++
++    const/4 v3, 0x0
++
++    const/4 v4, 0x0
++
++    :goto_0
++    if-ge v4, v2, :cond_5
++
++    aget-object v5, v1, v4
++
++    if-eqz v5, :cond_4
++
++    invoke-virtual {v5}, Landroid/view/Display$Mode;->getRefreshRate()F
++
++    move-result v5
++
++    cmpl-float v6, v5, v3
++
++    if-lez v6, :cond_4
++
++    move v3, v5
++
++    :cond_4
++    add-int/lit8 v4, v4, 0x1
++
++    goto :goto_0
++
++    :cond_5
++    const/high16 v1, 0x42700000    # 60.0f
++
++    cmpl-float v1, v3, v1
++
++    if-lez v1, :cond_7
++
++    invoke-virtual {v0}, Landroid/view/Window;->getAttributes()Landroid/view/WindowManager$LayoutParams;
++
++    move-result-object v1
++
++    if-eqz v1, :cond_7
++
++    iget v2, v1, Landroid/view/WindowManager$LayoutParams;->preferredMaxDisplayRefreshRate:F
++
++    cmpl-float v2, v2, v3
++
++    if-nez v2, :cond_6
++
++    iget v2, v1, Landroid/view/WindowManager$LayoutParams;->preferredRefreshRate:F
++
++    cmpl-float v2, v2, v3
++
++    if-eqz v2, :cond_7
++
++    :cond_6
++    iput v3, v1, Landroid/view/WindowManager$LayoutParams;->preferredRefreshRate:F
++
++    iput v3, v1, Landroid/view/WindowManager$LayoutParams;->preferredMinDisplayRefreshRate:F
++
++    iput v3, v1, Landroid/view/WindowManager$LayoutParams;->preferredMaxDisplayRefreshRate:F
++
++    invoke-virtual {v0, v1}, Landroid/view/Window;->setAttributes(Landroid/view/WindowManager$LayoutParams;)V
++    :try_end_0
++    .catchall {:try_start_0 .. :try_end_0} :catchall_0
++
++    :catchall_0
++    :cond_7
++    return-void
++.end method
+-- 
+2.43.0
+
