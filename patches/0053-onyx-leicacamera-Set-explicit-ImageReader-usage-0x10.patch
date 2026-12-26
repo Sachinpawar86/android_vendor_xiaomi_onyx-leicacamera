@@ -1,0 +1,37 @@
+From 8e9fd1cf2da87f1e8712410ae2285d44e4ca2074 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 26 Dec 2026 11:24:03 +0000
+Subject: [PATCH 53/53] onyx-leicacamera: Set explicit ImageReader usage
+ 0x100003L in MockCameraImageReceiver
+
+Use ImageReader.newInstance(width, height, format, maxImages, 0x100003L) in MockCameraImageReceiver so MIVI parallel/50MP capture buffers have explicit CPU/GPU hardware buffer usage flags on Android 17.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali b/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali
+index 74d07bf8..3f979c57 100644
+--- a/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali
++++ b/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali
+@@ -2244,11 +2244,13 @@
+ 
+     iget v6, v4, Lcom/xiaomi/camera/mivi/qcom/bean/ImageData;->height:I
+ 
+-    iget v4, v4, Lcom/xiaomi/camera/mivi/qcom/bean/ImageData;->format:I
++    iget v7, v4, Lcom/xiaomi/camera/mivi/qcom/bean/ImageData;->format:I
+ 
+-    iget v7, p0, Lcom/xiaomi/camera/mivi/qcom/MockCameraImageReceiver;->mMaxAcquireImageSize:I
++    iget v8, p0, Lcom/xiaomi/camera/mivi/qcom/MockCameraImageReceiver;->mMaxAcquireImageSize:I
+ 
+-    invoke-static {v5, v6, v4, v7}, Landroid/media/ImageReader;->newInstance(IIII)Landroid/media/ImageReader;
++    const-wide/32 v9, 0x100003
++
++    invoke-static/range {v5 .. v10}, Landroid/media/ImageReader;->newInstance(IIIIJ)Landroid/media/ImageReader;
+ 
+     move-result-object v4
+ 
+-- 
+2.43.0
+
