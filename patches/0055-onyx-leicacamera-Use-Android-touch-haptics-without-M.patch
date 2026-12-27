@@ -1,0 +1,324 @@
+From 45c9077472b3dbff194f6e57cabc6c0e0b1c9c28 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sun, 27 Dec 2026 13:37:44 +0000
+Subject: [PATCH 55/55] onyx-leicacamera: Use Android touch haptics without
+ MIUI
+
+Install a typed fallback only if the camera has no MIUI strategy.
+Use predefined effects with USAGE_TOUCH so the Android vibration
+settings apply, and preserve the existing shutter gate.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/com/android/camera/ActivityBase.smali |  11 +
+ smali_classes4/fc/AndroidHaptics.smali      | 276 ++++++++++++++++++++
+ 2 files changed, 287 insertions(+)
+ create mode 100644 smali_classes4/fc/AndroidHaptics.smali
+
+diff --git a/smali/com/android/camera/ActivityBase.smali b/smali/com/android/camera/ActivityBase.smali
+index b87de647..6991d8cd 100644
+--- a/smali/com/android/camera/ActivityBase.smali
++++ b/smali/com/android/camera/ActivityBase.smali
+@@ -5104,6 +5104,17 @@
+     invoke-static {v2, v0, v1}, Lcom/android/camera/log/Log;->d(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)V
+ 
+     :cond_16
++    iget-object v0, p0, Lfc/c;->d:Lfc/a;
++
++    if-nez v0, :strategy_ready
++
++    invoke-static {}, Lfc/AndroidHaptics;->create()Lfc/a;
++
++    move-result-object v0
++
++    iput-object v0, p0, Lfc/c;->d:Lfc/a;
++
++    :strategy_ready
+     iput-boolean p1, p0, Lfc/c;->c:Z
+ 
+     return-void
+diff --git a/smali_classes4/fc/AndroidHaptics.smali b/smali_classes4/fc/AndroidHaptics.smali
+new file mode 100644
+index 00000000..5d7d95a6
+--- /dev/null
++++ b/smali_classes4/fc/AndroidHaptics.smali
+@@ -0,0 +1,276 @@
++.class public final Lfc/AndroidHaptics;
++.super Ljava/lang/Object;
++.implements Lfc/a;
++
++# AOSP fallback for the camera action dispatcher. USAGE_TOUCH lets Android
++# apply the user's vibration preferences. Keep the stock shutter feature gate.
++.field private final vibrator:Landroid/os/Vibrator;
++.field private final touch:Landroid/os/VibrationAttributes;
++
++.method private constructor <init>(Landroid/os/Vibrator;)V
++    .locals 1
++
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++
++    iput-object p1, p0, Lfc/AndroidHaptics;->vibrator:Landroid/os/Vibrator;
++
++    const/16 v0, 0x12    # VibrationAttributes.USAGE_TOUCH
++
++    invoke-static {v0}, Landroid/os/VibrationAttributes;->createForUsage(I)Landroid/os/VibrationAttributes;
++
++    move-result-object v0
++
++    iput-object v0, p0, Lfc/AndroidHaptics;->touch:Landroid/os/VibrationAttributes;
++
++    return-void
++.end method
++
++.method public static create()Lfc/a;
++    .locals 2
++
++    sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
++
++    const/16 v1, 0x21
++
++    if-lt v0, v1, :unavailable
++
++    invoke-static {}, Lcom/xiaomi/camera/basic/Global;->getApplication()Landroid/app/Application;
++
++    move-result-object v0
++
++    if-eqz v0, :unavailable
++
++    const-class v1, Landroid/os/Vibrator;
++
++    invoke-virtual {v0, v1}, Landroid/content/Context;->getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Landroid/os/Vibrator;
++
++    if-eqz v0, :unavailable
++
++    invoke-virtual {v0}, Landroid/os/Vibrator;->hasVibrator()Z
++
++    move-result v1
++
++    if-eqz v1, :unavailable
++
++    new-instance v1, Lfc/AndroidHaptics;
++
++    invoke-direct {v1, v0}, Lfc/AndroidHaptics;-><init>(Landroid/os/Vibrator;)V
++
++    return-object v1
++
++    :unavailable
++    const/4 v0, 0x0
++
++    return-object v0
++.end method
++
++.method private play(I)V
++    .locals 2
++
++    :try_start
++    iget-object v0, p0, Lfc/AndroidHaptics;->vibrator:Landroid/os/Vibrator;
++
++    iget-object v1, p0, Lfc/AndroidHaptics;->touch:Landroid/os/VibrationAttributes;
++
++    invoke-static {p1}, Landroid/os/VibrationEffect;->createPredefined(I)Landroid/os/VibrationEffect;
++
++    move-result-object p1
++
++    invoke-virtual {v0, p1, v1}, Landroid/os/Vibrator;->vibrate(Landroid/os/VibrationEffect;Landroid/os/VibrationAttributes;)V
++    :try_end
++    .catch Ljava/lang/RuntimeException; {:try_start .. :try_end} :unavailable
++
++    return-void
++
++    :unavailable
++    move-exception v0
++
++    return-void
++.end method
++
++# Mode switch
++.method public final a()V
++    .locals 1
++
++    const/4 v0, 0x0    # EFFECT_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Bokeh dial
++.method public final b()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Edit mode list
++.method public final c()V
++    .locals 1
++
++    const/4 v0, 0x0    # EFFECT_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Light zoom tick
++.method public final d()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Top editor long press
++.method public final e()V
++    .locals 1
++
++    const/4 v0, 0x0    # EFFECT_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Light scale tick
++.method public final f()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Colour picker
++.method public final g()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# EV changes stay silent
++.method public final h()V
++    .locals 0
++
++    return-void
++.end method
++
++# Zoom
++.method public final j()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Filter
++.method public final k()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Burst frame
++.method public final m()V
++    .locals 1
++
++    const/4 v0, 0x0    # EFFECT_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Zoom scale
++.method public final n()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Camera switch
++.method public final o()V
++    .locals 1
++
++    const/4 v0, 0x0    # EFFECT_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Shutter
++.method public final p()V
++    .locals 1
++
++    const/4 v0, 0x5    # EFFECT_HEAVY_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Zoom panel
++.method public final q()V
++    .locals 1
++
++    const/4 v0, 0x5    # EFFECT_HEAVY_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Image print
++.method public final r()V
++    .locals 1
++
++    const/4 v0, 0x0    # EFFECT_CLICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
++
++# Scale tick
++.method public final s()V
++    .locals 1
++
++    const/4 v0, 0x2    # EFFECT_TICK
++
++    invoke-direct {p0, v0}, Lfc/AndroidHaptics;->play(I)V
++
++    return-void
++.end method
+-- 
+2.43.0
+
