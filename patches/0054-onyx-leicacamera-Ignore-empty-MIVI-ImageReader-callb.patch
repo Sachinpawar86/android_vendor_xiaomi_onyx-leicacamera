@@ -1,0 +1,35 @@
+From 9d9dcd4f3c4d1b22935bd195701f60eda2345e5c Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sun, 27 Dec 2026 13:37:44 +0000
+Subject: [PATCH 54/55] onyx-leicacamera: Ignore empty MIVI ImageReader
+ callbacks
+
+A queued callback may run with no image left to acquire. Return before
+accessing the image format or timestamp. Keep the existing stale-reader
+close path and real acquisition errors intact.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali   | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali b/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali
+index 3f979c57..4b462384 100644
+--- a/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali
++++ b/smali_classes5/com/xiaomi/camera/mivi/qcom/MockCameraImageReceiver.smali
+@@ -1147,6 +1147,12 @@
+ 
+     move-result-object v0
+ 
++    # A queued callback can run after the last image was drained.
++    if-nez v0, :image_available
++
++    return-void
++
++    :image_available
+     iget-object v1, p0, Lcom/xiaomi/camera/mivi/qcom/MockCameraImageReceiver;->TAG:Ljava/lang/String;
+ 
+     new-instance v2, Ljava/lang/StringBuilder;
+-- 
+2.43.0
+
