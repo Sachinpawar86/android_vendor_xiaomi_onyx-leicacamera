@@ -1,0 +1,3374 @@
+From 2d6eef07f3fe98741e5b0c2287d5d2b84d900857 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Mon, 28 Dec 2026 02:18:34 +0000
+Subject: [PATCH 61/63] onyx-leicacamera: Add customizable watermark font
+ selector
+
+Add a Watermark font option under Photo settings -> Custom watermark with
+13 built-in and system fonts (LG1056, Oxanium, Serif, Sans Condensed,
+Small Caps, Monospace, Cursive, Casual) plus an SAF Custom (.ttf / .otf)
+picker validated before saving to app storage. Apply the selected typeface
+across both Java watermark renderers (with cache-key invalidation on
+font changes) and MIVI HAL watermarks via mivi JSON font overrides staged
+to /data/vendor/camera/watermarks through MiSys.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/G5/a.smali                              |    4 +
+ smali/J5/b.smali                              |    4 +
+ smali/J5/c.smali                              |    4 +
+ smali/J5/d.smali                              |    4 +
+ smali/com/android/camera/CameraAppImpl.smali  |    2 +
+ .../CameraCapturePreferenceFragment.smali     |   51 +-
+ .../watermark/WatermarkFontHelper$1.smali     |   71 +
+ .../watermark/WatermarkFontHelper.smali       | 2941 +++++++++++++++++
+ smali_classes3/q6/e.smali                     |    4 +
+ .../com/xiaomi/cam/watermark/b.smali          |    4 +
+ smali_classes4/ic/a.smali                     |   32 +
+ smali_classes5/Ke/a$a.smali                   |    4 +
+ smali_classes5/fb/c.smali                     |    4 +
+ 13 files changed, 3126 insertions(+), 3 deletions(-)
+ create mode 100644 smali_classes3/com/android/camera/watermark/WatermarkFontHelper$1.smali
+ create mode 100644 smali_classes3/com/android/camera/watermark/WatermarkFontHelper.smali
+
+diff --git a/smali/G5/a.smali b/smali/G5/a.smali
+index 868b3262..06f18429 100644
+--- a/smali/G5/a.smali
++++ b/smali/G5/a.smali
+@@ -92,6 +92,10 @@
+ .method public static o(Landroid/graphics/Typeface;F)Landroid/text/TextPaint;
+     .locals 2
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
+     new-instance v0, Landroid/text/TextPaint;
+ 
+     const/4 v1, 0x1
+diff --git a/smali/J5/b.smali b/smali/J5/b.smali
+index 097393ef..3da3d13c 100644
+--- a/smali/J5/b.smali
++++ b/smali/J5/b.smali
+@@ -148,5 +148,9 @@
+ 
+     move-result-object p0
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
+     return-object p0
+ .end method
+diff --git a/smali/J5/c.smali b/smali/J5/c.smali
+index 9e704859..22c6666a 100644
+--- a/smali/J5/c.smali
++++ b/smali/J5/c.smali
+@@ -20,5 +20,9 @@
+ 
+     move-result-object p0
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
+     return-object p0
+ .end method
+diff --git a/smali/J5/d.smali b/smali/J5/d.smali
+index 51739951..7c5ac14a 100644
+--- a/smali/J5/d.smali
++++ b/smali/J5/d.smali
+@@ -50,5 +50,9 @@
+ 
+     move-result-object p0
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
+     return-object p0
+ .end method
+diff --git a/smali/com/android/camera/CameraAppImpl.smali b/smali/com/android/camera/CameraAppImpl.smali
+index 537e270f..9dccb1cf 100644
+--- a/smali/com/android/camera/CameraAppImpl.smali
++++ b/smali/com/android/camera/CameraAppImpl.smali
+@@ -158,6 +158,8 @@
+ 
+     invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->init(Landroid/content/Context;)V
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->init(Landroid/content/Context;)V
++
+     sput-object p0, LE7/d;->e:Lcom/android/camera/CameraAppImpl;
+ 
+     invoke-static {p0}, Ly8/b;->b(Landroid/app/Application;)V
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+index c87f478a..611882e2 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+@@ -44,12 +44,25 @@
+ 
+     move-result v5
+ 
+-    if-eqz v5, :cond_cw_click
++    if-eqz v5, :cond_wf_click
+ 
+     invoke-static {p0}, Lcom/android/camera/watermark/CustomWatermarkHelper;->showDialogForFragment(Lcom/android/camera/fragment/settings/BasePreferenceFragment;)V
+ 
+     return v4
+ 
++    :cond_wf_click
++    const-string v5, "pref_mod_watermark_font"
++
++    invoke-virtual {v5, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v5
++
++    if-eqz v5, :cond_cw_click
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->showDialog(Lcom/android/camera/fragment/settings/BasePreferenceFragment;)V
++
++    return v4
++
+     :cond_cw_click
+     const/4 v5, -0x1
+ 
+@@ -548,9 +561,9 @@
+ 
+     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+ 
+-    move-result v0
++    move-result v2
+ 
+-    if-eqz v0, :cond_cw_super_ni
++    if-eqz v2, :cond_wf_ni
+ 
+     invoke-static {}, Lcom/android/camera/watermark/CustomWatermarkHelper;->getDisplaySummary()Ljava/lang/String;
+ 
+@@ -560,6 +573,19 @@
+ 
+     return-void
+ 
++    :cond_wf_ni
++    const-string v1, "pref_mod_watermark_font"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :cond_cw_super_ni
++
++    invoke-static {p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->updatePreference(Landroidx/preference/Preference;)V
++
++    return-void
++
+     :cond_cw_super_ni
+     invoke-super {p0, p1}, Lcom/android/camera/fragment/settings/CameraPreferenceFragment;->Ni(Lcom/android/camera/ui/ValuePreference;)V
+ 
+@@ -768,6 +794,8 @@
+ 
+     invoke-static {p0, v2}, Lcom/android/camera/watermark/CustomWatermarkHelper;->addPreference(Lcom/android/camera/fragment/settings/BasePreferenceFragment;Landroidx/preference/PreferenceCategory;)V
+ 
++    invoke-static {p0, v2}, Lcom/android/camera/watermark/WatermarkFontHelper;->addPreference(Lcom/android/camera/fragment/settings/BasePreferenceFragment;Landroidx/preference/PreferenceCategory;)V
++
+     :cond_0
+     iget-object v4, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->x:Lv2/f;
+ 
+@@ -1964,3 +1992,20 @@
+     :cond_6
+     return-void
+ .end method
++
++.method public onActivityResult(IILandroid/content/Intent;)V
++    .locals 1
++
++    invoke-static {p0, p1, p2, p3}, Lcom/android/camera/watermark/WatermarkFontHelper;->onActivityResult(Landroidx/fragment/app/Fragment;IILandroid/content/Intent;)Z
++
++    move-result v0
++
++    if-eqz v0, :super_res
++
++    return-void
++
++    :super_res
++    invoke-super {p0, p1, p2, p3}, Lcom/android/camera/fragment/settings/CameraPreferenceFragment;->onActivityResult(IILandroid/content/Intent;)V
++
++    return-void
++.end method
+diff --git a/smali_classes3/com/android/camera/watermark/WatermarkFontHelper$1.smali b/smali_classes3/com/android/camera/watermark/WatermarkFontHelper$1.smali
+new file mode 100644
+index 00000000..c00add25
+--- /dev/null
++++ b/smali_classes3/com/android/camera/watermark/WatermarkFontHelper$1.smali
+@@ -0,0 +1,71 @@
++.class final Lcom/android/camera/watermark/WatermarkFontHelper$1;
++.super Ljava/lang/Object;
++.implements Landroid/content/DialogInterface$OnClickListener;
++
++
++# instance fields
++.field final synthetic val$activity:Landroid/app/Activity;
++
++.field final synthetic val$fragment:Landroidx/fragment/app/Fragment;
++
++.field final synthetic val$pref:Landroidx/preference/Preference;
++
++
++# direct methods
++.method constructor <init>(Landroidx/fragment/app/Fragment;Landroid/app/Activity;Landroidx/preference/Preference;)V
++    .locals 0
++
++    iput-object p1, p0, Lcom/android/camera/watermark/WatermarkFontHelper$1;->val$fragment:Landroidx/fragment/app/Fragment;
++
++    iput-object p2, p0, Lcom/android/camera/watermark/WatermarkFontHelper$1;->val$activity:Landroid/app/Activity;
++
++    iput-object p3, p0, Lcom/android/camera/watermark/WatermarkFontHelper$1;->val$pref:Landroidx/preference/Preference;
++
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++
++    return-void
++.end method
++
++
++# virtual methods
++.method public onClick(Landroid/content/DialogInterface;I)V
++    .locals 2
++
++    invoke-interface {p1}, Landroid/content/DialogInterface;->dismiss()V
++
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->access$000()[Ljava/lang/String;
++
++    move-result-object p1
++
++    if-ltz p2, :ret
++
++    array-length v0, p1
++
++    if-ge p2, v0, :ret
++
++    aget-object p1, p1, p2
++
++    const-string p2, "custom"
++
++    invoke-virtual {p2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result p2
++
++    if-eqz p2, :preset
++
++    iget-object p1, p0, Lcom/android/camera/watermark/WatermarkFontHelper$1;->val$fragment:Landroidx/fragment/app/Fragment;
++
++    invoke-static {p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->access$100(Landroidx/fragment/app/Fragment;)V
++
++    return-void
++
++    :preset
++    iget-object p2, p0, Lcom/android/camera/watermark/WatermarkFontHelper$1;->val$activity:Landroid/app/Activity;
++
++    iget-object p0, p0, Lcom/android/camera/watermark/WatermarkFontHelper$1;->val$pref:Landroidx/preference/Preference;
++
++    invoke-static {p2, p0, p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->access$200(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/String;)V
++
++    :ret
++    return-void
++.end method
+diff --git a/smali_classes3/com/android/camera/watermark/WatermarkFontHelper.smali b/smali_classes3/com/android/camera/watermark/WatermarkFontHelper.smali
+new file mode 100644
+index 00000000..739e1df0
+--- /dev/null
++++ b/smali_classes3/com/android/camera/watermark/WatermarkFontHelper.smali
+@@ -0,0 +1,2941 @@
++.class public final Lcom/android/camera/watermark/WatermarkFontHelper;
++.super Ljava/lang/Object;
++
++
++# static fields
++.field private static final CUSTOM_FONT_FILE:Ljava/lang/String; = "custom_watermark_font.ttf"
++
++.field private static final KEY_FONT:Ljava/lang/String; = "custom_watermark_font_key"
++
++.field private static final KEY_FONT_NAME:Ljava/lang/String; = "custom_watermark_font_name"
++
++.field private static final KEY_PREF:Ljava/lang/String; = "pref_mod_watermark_font"
++
++.field private static final KEYS:[Ljava/lang/String;
++
++.field private static final LABELS:[Ljava/lang/CharSequence;
++
++.field private static final MAX_FONT_BYTES:J = 0x1800000L
++
++.field private static final PREFS_NAME:Ljava/lang/String; = "camera_zoom_mod_prefs"
++
++.field public static final REQ_PICK_FONT:I = 0x464e
++
++.field private static final TAG:Ljava/lang/String; = "WatermarkFontHelper"
++
++.field private static volatile appContext:Landroid/content/Context;
++
++.field private static cachedBase:Landroid/graphics/Typeface;
++
++.field private static cachedKey:Ljava/lang/String;
++
++.field private static volatile sGeneration:I
++
++
++# direct methods
++.method static constructor <clinit>()V
++    .locals 5
++
++    const/4 v0, 0x1
++
++    sput v0, Lcom/android/camera/watermark/WatermarkFontHelper;->sGeneration:I
++
++    const/16 v1, 0xe
++
++    new-array v2, v1, [Ljava/lang/CharSequence;
++
++    const/4 v3, 0x0
++
++    const-string v4, "Default"
++
++    aput-object v4, v2, v3
++
++    const-string v4, "LG1056 Regular"
++
++    aput-object v4, v2, v0
++
++    const/4 v0, 0x2
++
++    const-string v4, "LG1056 Light"
++
++    aput-object v4, v2, v0
++
++    const/4 v0, 0x3
++
++    const-string v4, "Oxanium Regular"
++
++    aput-object v4, v2, v0
++
++    const/4 v0, 0x4
++
++    const-string v4, "Oxanium Medium"
++
++    aput-object v4, v2, v0
++
++    const/4 v0, 0x5
++
++    const-string v4, "Oxanium Bold"
++
++    aput-object v4, v2, v0
++
++    const/4 v0, 0x6
++
++    const-string v4, "Oxanium Light"
++
++    aput-object v4, v2, v0
++
++    const/4 v0, 0x7
++
++    const-string v4, "Serif"
++
++    aput-object v4, v2, v0
++
++    const/16 v0, 0x8
++
++    const-string v4, "Sans Condensed"
++
++    aput-object v4, v2, v0
++
++    const/16 v0, 0x9
++
++    const-string v4, "Small Caps"
++
++    aput-object v4, v2, v0
++
++    const/16 v0, 0xa
++
++    const-string v4, "Monospace"
++
++    aput-object v4, v2, v0
++
++    const/16 v0, 0xb
++
++    const-string v4, "Cursive"
++
++    aput-object v4, v2, v0
++
++    const/16 v0, 0xc
++
++    const-string v4, "Casual"
++
++    aput-object v4, v2, v0
++
++    const/16 v0, 0xd
++
++    const-string v4, "Custom (.ttf / .otf)..."
++
++    aput-object v4, v2, v0
++
++    sput-object v2, Lcom/android/camera/watermark/WatermarkFontHelper;->LABELS:[Ljava/lang/CharSequence;
++
++    new-array v0, v1, [Ljava/lang/String;
++
++    const-string v1, ""
++
++    aput-object v1, v0, v3
++
++    const/4 v1, 0x1
++
++    const-string v2, "lg1056_reg"
++
++    aput-object v2, v0, v1
++
++    const/4 v1, 0x2
++
++    const-string v2, "lg1056_light"
++
++    aput-object v2, v0, v1
++
++    const/4 v1, 0x3
++
++    const-string v2, "oxanium_reg"
++
++    aput-object v2, v0, v1
++
++    const/4 v1, 0x4
++
++    const-string v2, "oxanium_med"
++
++    aput-object v2, v0, v1
++
++    const/4 v1, 0x5
++
++    const-string v2, "oxanium_bold"
++
++    aput-object v2, v0, v1
++
++    const/4 v1, 0x6
++
++    const-string v2, "oxanium_light"
++
++    aput-object v2, v0, v1
++
++    const/4 v1, 0x7
++
++    const-string v2, "sys_serif"
++
++    aput-object v2, v0, v1
++
++    const/16 v1, 0x8
++
++    const-string v2, "sys_condensed"
++
++    aput-object v2, v0, v1
++
++    const/16 v1, 0x9
++
++    const-string v2, "sys_smallcaps"
++
++    aput-object v2, v0, v1
++
++    const/16 v1, 0xa
++
++    const-string v2, "sys_mono"
++
++    aput-object v2, v0, v1
++
++    const/16 v1, 0xb
++
++    const-string v2, "sys_cursive"
++
++    aput-object v2, v0, v1
++
++    const/16 v1, 0xc
++
++    const-string v2, "sys_casual"
++
++    aput-object v2, v0, v1
++
++    const/16 v1, 0xd
++
++    const-string v2, "custom"
++
++    aput-object v2, v0, v1
++
++    sput-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->KEYS:[Ljava/lang/String;
++
++    return-void
++.end method
++
++.method private constructor <init>()V
++    .locals 0
++
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++
++    return-void
++.end method
++
++.method static synthetic access$000()[Ljava/lang/String;
++    .locals 1
++
++    sget-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->KEYS:[Ljava/lang/String;
++
++    return-object v0
++.end method
++
++.method static synthetic access$100(Landroidx/fragment/app/Fragment;)V
++    .locals 0
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->launchPicker(Landroidx/fragment/app/Fragment;)V
++
++    return-void
++.end method
++
++.method static synthetic access$200(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/String;)V
++    .locals 0
++
++    invoke-static {p0, p1, p2}, Lcom/android/camera/watermark/WatermarkFontHelper;->applyPreset(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/String;)V
++
++    return-void
++.end method
++
++.method public static addPreference(Lcom/android/camera/fragment/settings/BasePreferenceFragment;Landroidx/preference/PreferenceCategory;)V
++    .locals 2
++
++    if-eqz p0, :ret
++
++    if-nez p1, :add
++
++    :ret
++    return-void
++
++    :add
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v1
++
++    invoke-static {v1}, Lcom/android/camera/watermark/WatermarkFontHelper;->init(Landroid/content/Context;)V
++
++    new-instance v0, Lcom/android/camera/ui/ValuePreference;
++
++    invoke-direct {v0, v1}, Lcom/android/camera/ui/ValuePreference;-><init>(Landroidx/fragment/app/FragmentActivity;)V
++
++    const-string v1, "pref_mod_watermark_font"
++
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setKey(Ljava/lang/String;)V
++
++    const-string v1, "Watermark font"
++
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setTitle(Ljava/lang/CharSequence;)V
++
++    invoke-static {v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->updatePreference(Landroidx/preference/Preference;)V
++
++    const/4 v1, 0x0
++
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setPersistent(Z)V
++
++    invoke-virtual {v0, p0}, Landroidx/preference/Preference;->setOnPreferenceClickListener(Landroidx/preference/Preference$OnPreferenceClickListener;)V
++
++    invoke-virtual {p1, v0}, Landroidx/preference/PreferenceGroup;->addPreference(Landroidx/preference/Preference;)Z
++
++    return-void
++.end method
++
++.method private static applyPreset(Landroid/content/Context;Landroidx/preference/Preference;Ljava/lang/String;)V
++    .locals 3
++
++    if-nez p2, :trim_it
++
++    const-string p2, ""
++
++    :trim_it
++    invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object p2
++
++    if-nez p0, :have_ctx
++
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->ctx()Landroid/content/Context;
++
++    move-result-object p0
++
++    goto :check_ctx
++
++    :have_ctx
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->init(Landroid/content/Context;)V
++
++    :check_ctx
++    if-eqz p0, :bump
++
++    const-string v0, "camera_zoom_mod_prefs"
++
++    const/4 v1, 0x0
++
++    invoke-virtual {p0, v0, v1}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
++
++    move-result-object v0
++
++    if-eqz v0, :bump
++
++    invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
++
++    move-result-object v0
++
++    const-string v1, "custom_watermark_font_key"
++
++    invoke-interface {v0, v1, p2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++
++    move-result-object v0
++
++    invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->commit()Z
++
++    :bump
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->invalidateCache()V
++
++    invoke-static {p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->updatePreference(Landroidx/preference/Preference;)V
++
++    return-void
++.end method
++
++.method private static copyFile(Ljava/io/File;Ljava/io/File;)Z
++    .locals 6
++
++    const/4 v0, 0x0
++
++    const/4 v1, 0x0
++
++    const/4 v2, 0x0
++
++    :try_start_0
++    new-instance v3, Ljava/io/FileInputStream;
++
++    invoke-direct {v3, p0}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_all
++    .catchall {:try_start_0 .. :try_end_0} :catchall_close
++
++    move-object v1, v3
++
++    :try_start_1
++    new-instance v3, Ljava/io/FileOutputStream;
++
++    invoke-direct {v3, p1}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_all
++    .catchall {:try_start_1 .. :try_end_1} :catchall_close
++
++    move-object v2, v3
++
++    const/16 p0, 0x2000
++
++    :try_start_2
++    new-array p0, p0, [B
++
++    :loop
++    invoke-virtual {v1, p0}, Ljava/io/InputStream;->read([B)I
++
++    move-result p1
++
++    const/4 v3, -0x1
++
++    if-eq p1, v3, :done_copy
++
++    invoke-virtual {v2, p0, v0, p1}, Ljava/io/OutputStream;->write([BII)V
++
++    goto :loop
++
++    :done_copy
++    invoke-virtual {v2}, Ljava/io/OutputStream;->flush()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :catch_all
++    .catchall {:try_start_2 .. :try_end_2} :catchall_close
++
++    const/4 v0, 0x1
++
++    :close_ok
++    if-eqz v2, :close_in
++
++    :try_start_3
++    invoke-virtual {v2}, Ljava/io/OutputStream;->close()V
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :close_in
++
++    :close_in
++    if-eqz v1, :ret_val
++
++    :try_start_4
++    invoke-virtual {v1}, Ljava/io/InputStream;->close()V
++    :try_end_4
++    .catch Ljava/lang/Throwable; {:try_start_4 .. :try_end_4} :ret_val
++
++    :ret_val
++    return v0
++
++    :catchall_close
++    move-exception p0
++
++    if-eqz v2, :fin_in
++
++    :try_start_5
++    invoke-virtual {v2}, Ljava/io/OutputStream;->close()V
++    :try_end_5
++    .catch Ljava/lang/Throwable; {:try_start_5 .. :try_end_5} :fin_in
++
++    :fin_in
++    if-eqz v1, :throw_fin
++
++    :try_start_6
++    invoke-virtual {v1}, Ljava/io/InputStream;->close()V
++    :try_end_6
++    .catch Ljava/lang/Throwable; {:try_start_6 .. :try_end_6} :throw_fin
++
++    :throw_fin
++    throw p0
++
++    :catch_all
++    goto :close_ok
++.end method
++
++.method private static ctx()Landroid/content/Context;
++    .locals 1
++
++    sget-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->appContext:Landroid/content/Context;
++
++    if-eqz v0, :try_global
++
++    return-object v0
++
++    :try_global
++    :try_start_0
++    invoke-static {}, Lcom/xiaomi/camera/basic/Global;->getApplication()Landroid/app/Application;
++
++    move-result-object v0
++
++    if-eqz v0, :ret_null
++
++    sput-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->appContext:Landroid/content/Context;
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :ret_null
++
++    return-object v0
++
++    :ret_null
++    const/4 v0, 0x0
++
++    return-object v0
++.end method
++
++.method private static getCustomFontFile(Landroid/content/Context;)Ljava/io/File;
++    .locals 2
++
++    new-instance v0, Ljava/io/File;
++
++    invoke-virtual {p0}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
++
++    move-result-object p0
++
++    const-string v1, "custom_watermark_font.ttf"
++
++    invoke-direct {v0, p0, v1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    return-object v0
++.end method
++
++.method private static getCustomFontName(Landroid/content/Context;)Ljava/lang/String;
++    .locals 3
++
++    const/4 v0, 0x0
++
++    if-nez p0, :read
++
++    return-object v0
++
++    :read
++    const-string v1, "camera_zoom_mod_prefs"
++
++    const/4 v2, 0x0
++
++    invoke-virtual {p0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
++
++    move-result-object p0
++
++    if-eqz p0, :ret_null
++
++    const-string v1, "custom_watermark_font_name"
++
++    invoke-interface {p0, v1, v0}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    if-eqz p0, :ret_null
++
++    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++
++    if-nez v1, :ret_null
++
++    return-object p0
++
++    :ret_null
++    return-object v0
++.end method
++
++.method public static getDisplaySummary()Ljava/lang/String;
++    .locals 5
++
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getSelectedKey()Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++
++    const/4 v2, 0x0
++
++    if-eqz v1, :chk_custom
++
++    sget-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->LABELS:[Ljava/lang/CharSequence;
++
++    aget-object v0, v0, v2
++
++    invoke-interface {v0}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_custom
++    const-string v1, "custom"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :find_preset
++
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->ctx()Landroid/content/Context;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->getCustomFontName(Landroid/content/Context;)Ljava/lang/String;
++
++    move-result-object v0
++
++    if-eqz v0, :custom_fallback
++
++    new-instance v1, Ljava/lang/StringBuilder;
++
++    const-string v2, "Custom ("
++
++    invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++
++    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const-string v0, ")"
++
++    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :custom_fallback
++    const-string v0, "Custom font"
++
++    return-object v0
++
++    :find_preset
++    sget-object v1, Lcom/android/camera/watermark/WatermarkFontHelper;->KEYS:[Ljava/lang/String;
++
++    array-length v3, v1
++
++    :loop
++    if-ge v2, v3, :default_ret
++
++    aget-object v4, v1, v2
++
++    invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v4
++
++    if-eqz v4, :next_i
++
++    sget-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->LABELS:[Ljava/lang/CharSequence;
++
++    aget-object v0, v0, v2
++
++    invoke-interface {v0}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :next_i
++    add-int/lit8 v2, v2, 0x1
++
++    goto :loop
++
++    :default_ret
++    sget-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->LABELS:[Ljava/lang/CharSequence;
++
++    const/4 v1, 0x0
++
++    aget-object v0, v0, v1
++
++    invoke-interface {v0}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++.end method
++
++.method public static getGeneration()I
++    .locals 1
++
++    sget v0, Lcom/android/camera/watermark/WatermarkFontHelper;->sGeneration:I
++
++    return v0
++.end method
++
++.method public static getSelectedKey()Ljava/lang/String;
++    .locals 6
++
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->ctx()Landroid/content/Context;
++
++    move-result-object v0
++
++    const-string v1, ""
++
++    if-nez v0, :read_prefs
++
++    return-object v1
++
++    :read_prefs
++    const-string v2, "camera_zoom_mod_prefs"
++
++    const/4 v3, 0x0
++
++    invoke-virtual {v0, v2, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
++
++    move-result-object v2
++
++    if-nez v2, :get_str
++
++    return-object v1
++
++    :get_str
++    const-string v4, "custom_watermark_font_key"
++
++    invoke-interface {v2, v4, v1}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v2
++
++    if-nez v2, :trim_key
++
++    return-object v1
++
++    :trim_key
++    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object v2
++
++    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v4
++
++    if-eqz v4, :chk_custom
++
++    return-object v1
++
++    :chk_custom
++    const-string v4, "custom"
++
++    invoke-virtual {v4, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v4
++
++    if-eqz v4, :chk_known
++
++    invoke-static {v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->getCustomFontFile(Landroid/content/Context;)Ljava/io/File;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/io/File;->exists()Z
++
++    move-result v3
++
++    if-eqz v3, :ret_empty
++
++    invoke-virtual {v0}, Ljava/io/File;->canRead()Z
++
++    move-result v3
++
++    if-eqz v3, :ret_empty
++
++    invoke-virtual {v0}, Ljava/io/File;->length()J
++
++    move-result-wide v3
++
++    const-wide/16 v0, 0x4
++
++    cmp-long v0, v3, v0
++
++    if-lez v0, :ret_empty
++
++    return-object v2
++
++    :ret_empty
++    const-string v0, ""
++
++    return-object v0
++
++    :chk_known
++    sget-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->KEYS:[Ljava/lang/String;
++
++    array-length v4, v0
++
++    :loop
++    if-ge v3, v4, :ret_def
++
++    aget-object v5, v0, v3
++
++    invoke-virtual {v5, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v5
++
++    if-eqz v5, :next_k
++
++    return-object v2
++
++    :next_k
++    add-int/lit8 v3, v3, 0x1
++
++    goto :loop
++
++    :ret_def
++    return-object v1
++.end method
++
++.method private static importCustomFont(Landroidx/fragment/app/Fragment;Landroid/net/Uri;)V
++    .locals 12
++
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->init(Landroid/content/Context;)V
++
++    new-instance v1, Ljava/io/File;
++
++    invoke-virtual {v0}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
++
++    move-result-object v2
++
++    const-string v3, "custom_watermark_font.tmp"
++
++    invoke-direct {v1, v2, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    const/4 v2, 0x0
++
++    const/4 v3, 0x0
++
++    const/4 v4, 0x0
++
++    const/4 v5, 0x0
++
++    :try_start_0
++    invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
++
++    move-result-object v6
++
++    invoke-virtual {v6, p1}, Landroid/content/ContentResolver;->openInputStream(Landroid/net/Uri;)Ljava/io/InputStream;
++
++    move-result-object v3
++
++    if-eqz v3, :stream_done
++
++    new-instance v6, Ljava/io/FileOutputStream;
++
++    invoke-direct {v6, v1}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
++
++    move-object v4, v6
++
++    const/16 v6, 0x2000
++
++    new-array v6, v6, [B
++
++    const-wide/16 v7, 0x0
++
++    :copy_loop
++    invoke-virtual {v3, v6}, Ljava/io/InputStream;->read([B)I
++
++    move-result v9
++
++    const/4 v10, -0x1
++
++    if-eq v9, v10, :copy_fin
++
++    int-to-long v10, v9
++
++    add-long/2addr v7, v10
++
++    const-wide/32 v10, 0x1800000
++
++    cmp-long v10, v7, v10
++
++    if-lez v10, :write_ok
++
++    goto :stream_done
++
++    :write_ok
++    invoke-virtual {v4, v6, v2, v9}, Ljava/io/OutputStream;->write([BII)V
++
++    goto :copy_loop
++
++    :copy_fin
++    invoke-virtual {v4}, Ljava/io/OutputStream;->flush()V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_io
++    .catchall {:try_start_0 .. :try_end_0} :fin_io
++
++    const/4 v5, 0x1
++
++    :stream_done
++    if-eqz v4, :close_in
++
++    :try_start_1
++    invoke-virtual {v4}, Ljava/io/OutputStream;->close()V
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :close_in
++
++    :close_in
++    if-eqz v3, :chk_valid
++
++    :try_start_2
++    invoke-virtual {v3}, Ljava/io/InputStream;->close()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :chk_valid
++
++    goto :chk_valid
++
++    :catch_io
++    if-eqz v4, :fin_in2
++
++    :try_start_3
++    invoke-virtual {v4}, Ljava/io/OutputStream;->close()V
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :fin_in2
++
++    :fin_in2
++    if-eqz v3, :chk_valid
++
++    :try_start_4
++    invoke-virtual {v3}, Ljava/io/InputStream;->close()V
++    :try_end_4
++    .catch Ljava/lang/Throwable; {:try_start_4 .. :try_end_4} :chk_valid
++
++    goto :chk_valid
++
++    :fin_io
++    move-exception p0
++
++    if-eqz v4, :fin_close3
++
++    :try_start_5
++    invoke-virtual {v4}, Ljava/io/OutputStream;->close()V
++    :try_end_5
++    .catch Ljava/lang/Throwable; {:try_start_5 .. :try_end_5} :fin_close3
++
++    :fin_close3
++    if-eqz v3, :throw_fin
++
++    :try_start_6
++    invoke-virtual {v3}, Ljava/io/InputStream;->close()V
++    :try_end_6
++    .catch Ljava/lang/Throwable; {:try_start_6 .. :try_end_6} :throw_fin
++
++    :throw_fin
++    throw p0
++
++    :chk_valid
++    if-eqz v5, :invalid_font
++
++    invoke-static {v1}, Lcom/android/camera/watermark/WatermarkFontHelper;->isValidFontFile(Ljava/io/File;)Z
++
++    move-result v3
++
++    if-eqz v3, :invalid_font
++
++    invoke-static {v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->getCustomFontFile(Landroid/content/Context;)Ljava/io/File;
++
++    move-result-object v3
++
++    invoke-virtual {v3}, Ljava/io/File;->exists()Z
++
++    move-result v4
++
++    if-eqz v4, :try_rename
++
++    invoke-virtual {v3}, Ljava/io/File;->delete()Z
++
++    :try_rename
++    invoke-virtual {v1, v3}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
++
++    move-result v4
++
++    if-nez v4, :save_custom
++
++    invoke-static {v1, v3}, Lcom/android/camera/watermark/WatermarkFontHelper;->copyFile(Ljava/io/File;Ljava/io/File;)Z
++
++    move-result v4
++
++    invoke-virtual {v1}, Ljava/io/File;->delete()Z
++
++    if-nez v4, :save_custom
++
++    goto :invalid_font
++
++    :save_custom
++    invoke-static {v0, p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->queryDisplayName(Landroid/content/Context;Landroid/net/Uri;)Ljava/lang/String;
++
++    move-result-object p1
++
++    const-string v1, "camera_zoom_mod_prefs"
++
++    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
++
++    move-result-object v1
++
++    if-eqz v1, :upd_ui
++
++    invoke-interface {v1}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
++
++    move-result-object v1
++
++    const-string v3, "custom_watermark_font_key"
++
++    const-string v4, "custom"
++
++    invoke-interface {v1, v3, v4}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++
++    move-result-object v1
++
++    const-string v3, "custom_watermark_font_name"
++
++    invoke-interface {v1, v3, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
++
++    move-result-object v1
++
++    invoke-interface {v1}, Landroid/content/SharedPreferences$Editor;->commit()Z
++
++    :upd_ui
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->invalidateCache()V
++
++    instance-of v1, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;
++
++    if-eqz v1, :show_ok_toast
++
++    check-cast p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;
++
++    iget-object p0, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->w:Landroidx/preference/PreferenceScreen;
++
++    if-eqz p0, :show_ok_toast
++
++    const-string v1, "pref_mod_watermark_font"
++
++    invoke-virtual {p0, v1}, Landroidx/preference/PreferenceGroup;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
++
++    move-result-object p0
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->updatePreference(Landroidx/preference/Preference;)V
++
++    :show_ok_toast
++    new-instance p0, Ljava/lang/StringBuilder;
++
++    const-string v1, "Watermark font: "
++
++    invoke-direct {p0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++
++    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-static {v0, p0, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
++
++    return-void
++
++    :invalid_font
++    invoke-virtual {v1}, Ljava/io/File;->exists()Z
++
++    move-result p0
++
++    if-eqz p0, :toast_bad
++
++    invoke-virtual {v1}, Ljava/io/File;->delete()Z
++
++    :toast_bad
++    const-string p0, "Invalid font file (.ttf / .otf only)"
++
++    invoke-static {v0, p0, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
++
++    return-void
++.end method
++
++.method public static init(Landroid/content/Context;)V
++    .locals 1
++
++    if-eqz p0, :done
++
++    invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
++
++    move-result-object v0
++
++    if-eqz v0, :store
++
++    move-object p0, v0
++
++    :store
++    sput-object p0, Lcom/android/camera/watermark/WatermarkFontHelper;->appContext:Landroid/content/Context;
++
++    :done
++    return-void
++.end method
++
++.method private static declared-synchronized invalidateCache()V
++    .locals 2
++
++    const-class v0, Lcom/android/camera/watermark/WatermarkFontHelper;
++
++    monitor-enter v0
++
++    const/4 v1, 0x0
++
++    :try_start_0
++    sput-object v1, Lcom/android/camera/watermark/WatermarkFontHelper;->cachedKey:Ljava/lang/String;
++
++    sput-object v1, Lcom/android/camera/watermark/WatermarkFontHelper;->cachedBase:Landroid/graphics/Typeface;
++
++    sget v1, Lcom/android/camera/watermark/WatermarkFontHelper;->sGeneration:I
++
++    add-int/lit8 v1, v1, 0x1
++
++    sput v1, Lcom/android/camera/watermark/WatermarkFontHelper;->sGeneration:I
++    :try_end_0
++    .catchall {:try_start_0 .. :try_end_0} :catchall_0
++
++    monitor-exit v0
++
++    return-void
++
++    :catchall_0
++    move-exception v1
++
++    monitor-exit v0
++
++    throw v1
++.end method
++
++.method private static isValidFontFile(Ljava/io/File;)Z
++    .locals 7
++
++    const/4 v0, 0x0
++
++    if-eqz p0, :ret_false
++
++    invoke-virtual {p0}, Ljava/io/File;->exists()Z
++
++    move-result v1
++
++    if-eqz v1, :ret_false
++
++    invoke-virtual {p0}, Ljava/io/File;->length()J
++
++    move-result-wide v1
++
++    const-wide/16 v3, 0x10
++
++    cmp-long v1, v1, v3
++
++    if-gez v1, :chk_magic
++
++    :ret_false
++    return v0
++
++    :chk_magic
++    const/4 v1, 0x0
++
++    const/4 v2, 0x4
++
++    new-array v3, v2, [B
++
++    :try_start_0
++    new-instance v4, Ljava/io/FileInputStream;
++
++    invoke-direct {v4, p0}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_m
++    .catchall {:try_start_0 .. :try_end_0} :fin_m
++
++    move-object v1, v4
++
++    :try_start_1
++    invoke-virtual {v1, v3}, Ljava/io/InputStream;->read([B)I
++
++    move-result v4
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_m
++    .catchall {:try_start_1 .. :try_end_1} :fin_m
++
++    :try_start_2
++    invoke-virtual {v1}, Ljava/io/InputStream;->close()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :after_m
++
++    :after_m
++    if-eq v4, v2, :eval_hdr
++
++    return v0
++
++    :eval_hdr
++    aget-byte v1, v3, v0
++
++    and-int/lit16 v1, v1, 0xff
++
++    const/4 v2, 0x1
++
++    aget-byte v4, v3, v2
++
++    and-int/lit16 v4, v4, 0xff
++
++    const/4 v5, 0x2
++
++    aget-byte v5, v3, v5
++
++    and-int/lit16 v5, v5, 0xff
++
++    const/4 v6, 0x3
++
++    aget-byte v3, v3, v6
++
++    and-int/lit16 v3, v3, 0xff
++
++    shl-int/lit8 v1, v1, 0x18
++
++    shl-int/lit8 v4, v4, 0x10
++
++    or-int/2addr v1, v4
++
++    shl-int/lit8 v4, v5, 0x8
++
++    or-int/2addr v1, v4
++
++    or-int/2addr v1, v3
++
++    const v3, 0x10000
++
++    if-eq v1, v3, :try_tf
++
++    const v3, 0x4f54544f
++
++    if-eq v1, v3, :try_tf
++
++    const v3, 0x74746366
++
++    if-eq v1, v3, :try_tf
++
++    const v3, 0x74727565
++
++    if-eq v1, v3, :try_tf
++
++    return v0
++
++    :try_tf
++    :try_start_3
++    invoke-static {p0}, Landroid/graphics/Typeface;->createFromFile(Ljava/io/File;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :catch_tf
++
++    if-eqz p0, :ret_false2
++
++    return v2
++
++    :ret_false2
++    :catch_tf
++    return v0
++
++    :fin_m
++    move-exception p0
++
++    if-eqz v1, :throw_m
++
++    :try_start_4
++    invoke-virtual {v1}, Ljava/io/InputStream;->close()V
++    :try_end_4
++    .catch Ljava/lang/Throwable; {:try_start_4 .. :try_end_4} :throw_m
++
++    :throw_m
++    throw p0
++
++    :catch_m
++    if-eqz v1, :ret_false3
++
++    :try_start_5
++    invoke-virtual {v1}, Ljava/io/InputStream;->close()V
++    :try_end_5
++    .catch Ljava/lang/Throwable; {:try_start_5 .. :try_end_5} :ret_false3
++
++    :ret_false3
++    return v0
++.end method
++
++.method private static launchPicker(Landroidx/fragment/app/Fragment;)V
++    .locals 3
++
++    if-nez p0, :open_it
++
++    return-void
++
++    :open_it
++    const/4 v2, 0x0
++
++    :try_start_0
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v2
++
++    instance-of v0, v2, Lcom/android/camera/CameraPreferenceActivity;
++
++    if-eqz v0, :build_intent
++
++    move-object v0, v2
++
++    check-cast v0, Lcom/android/camera/CameraPreferenceActivity;
++
++    const/4 v1, 0x1
++
++    iput-boolean v1, v0, Lcom/android/camera/CameraPreferenceActivity;->h:Z
++
++    :build_intent
++    new-instance v0, Landroid/content/Intent;
++
++    const-string v1, "android.intent.action.OPEN_DOCUMENT"
++
++    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
++
++    const-string v1, "android.intent.category.OPENABLE"
++
++    invoke-virtual {v0, v1}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
++
++    const-string v1, "*/*"
++
++    invoke-virtual {v0, v1}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
++
++    const/16 v1, 0x464e
++
++    invoke-virtual {p0, v0, v1}, Landroidx/fragment/app/Fragment;->startActivityForResult(Landroid/content/Intent;I)V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_pick
++
++    return-void
++
++    :catch_pick
++    move-exception v0
++
++    instance-of v1, v2, Lcom/android/camera/CameraPreferenceActivity;
++
++    if-eqz v1, :log_fail
++
++    check-cast v2, Lcom/android/camera/CameraPreferenceActivity;
++
++    const/4 v1, 0x0
++
++    iput-boolean v1, v2, Lcom/android/camera/CameraPreferenceActivity;->h:Z
++
++    :log_fail
++    const-string v1, "WatermarkFontHelper"
++
++    const-string v2, "launchPicker failed"
++
++    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
++
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getContext()Landroid/content/Context;
++
++    move-result-object p0
++
++    if-eqz p0, :done
++
++    const/4 v0, 0x0
++
++    const-string v1, "Unable to open file picker"
++
++    invoke-static {p0, v1, v0}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Landroid/widget/Toast;->show()V
++
++    :done
++    return-void
++.end method
++
++.method private static declared-synchronized loadCached(Landroid/content/Context;Ljava/lang/String;)Landroid/graphics/Typeface;
++    .locals 3
++
++    const-class v0, Lcom/android/camera/watermark/WatermarkFontHelper;
++
++    monitor-enter v0
++
++    :try_start_0
++    sget-object v1, Lcom/android/camera/watermark/WatermarkFontHelper;->cachedKey:Ljava/lang/String;
++
++    invoke-virtual {p1, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :load_new
++
++    sget-object v1, Lcom/android/camera/watermark/WatermarkFontHelper;->cachedBase:Landroid/graphics/Typeface;
++    :try_end_0
++    .catchall {:try_start_0 .. :try_end_0} :catchall_0
++
++    if-eqz v1, :load_new
++
++    monitor-exit v0
++
++    return-object v1
++
++    :load_new
++    :try_start_1
++    invoke-static {p0, p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->loadUncached(Landroid/content/Context;Ljava/lang/String;)Landroid/graphics/Typeface;
++
++    move-result-object v1
++
++    if-eqz v1, :ret_tf
++
++    sput-object p1, Lcom/android/camera/watermark/WatermarkFontHelper;->cachedKey:Ljava/lang/String;
++
++    sput-object v1, Lcom/android/camera/watermark/WatermarkFontHelper;->cachedBase:Landroid/graphics/Typeface;
++    :try_end_1
++    .catchall {:try_start_1 .. :try_end_1} :catchall_0
++
++    :ret_tf
++    monitor-exit v0
++
++    return-object v1
++
++    :catchall_0
++    move-exception p0
++
++    monitor-exit v0
++
++    throw p0
++.end method
++
++.method private static loadUncached(Landroid/content/Context;Ljava/lang/String;)Landroid/graphics/Typeface;
++    .locals 3
++
++    const/4 v0, 0x0
++
++    :try_start_0
++    const-string v1, "lg1056_reg"
++
++    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :c_lg_l
++
++    const p1, 0x7f090001
++
++    invoke-static {p0, p1}, Landroidx/core/content/res/ResourcesCompat;->getFont(Landroid/content/Context;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_lg_l
++    const-string v1, "lg1056_light"
++
++    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :c_ox_r
++
++    const p1, 0x7f090000
++
++    invoke-static {p0, p1}, Landroidx/core/content/res/ResourcesCompat;->getFont(Landroid/content/Context;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_ox_r
++    const-string v1, "oxanium_reg"
++
++    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :c_ox_m
++
++    const p1, 0x7f090009
++
++    invoke-static {p0, p1}, Landroidx/core/content/res/ResourcesCompat;->getFont(Landroid/content/Context;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_ox_m
++    const-string v1, "oxanium_med"
++
++    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :c_ox_b
++
++    const p1, 0x7f090008
++
++    invoke-static {p0, p1}, Landroidx/core/content/res/ResourcesCompat;->getFont(Landroid/content/Context;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_ox_b
++    const-string v1, "oxanium_bold"
++
++    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :c_ox_l
++
++    const p1, 0x7f090006
++
++    invoke-static {p0, p1}, Landroidx/core/content/res/ResourcesCompat;->getFont(Landroid/content/Context;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_ox_l
++    const-string v1, "oxanium_light"
++
++    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :c_serif
++
++    const p1, 0x7f090007
++
++    invoke-static {p0, p1}, Landroidx/core/content/res/ResourcesCompat;->getFont(Landroid/content/Context;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_serif
++    const/4 v1, 0x0
++
++    const-string v2, "sys_serif"
++
++    invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_cond
++
++    const-string p0, "serif"
++
++    invoke-static {p0, v1}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_cond
++    const-string v2, "sys_condensed"
++
++    invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_sc
++
++    invoke-static {p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->systemPathForKey(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    if-eqz p0, :c_cond_fb
++
++    invoke-static {p0}, Landroid/graphics/Typeface;->createFromFile(Ljava/lang/String;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    if-eqz p0, :c_cond_fb
++
++    return-object p0
++
++    :c_cond_fb
++    const-string p0, "sans-serif-condensed"
++
++    invoke-static {p0, v1}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_sc
++    const-string v2, "sys_smallcaps"
++
++    invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_mono
++
++    const-string p0, "sans-serif-smallcaps"
++
++    invoke-static {p0, v1}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_mono
++    const-string v2, "sys_mono"
++
++    invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_curs
++
++    const-string p0, "monospace"
++
++    invoke-static {p0, v1}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_curs
++    const-string v2, "sys_cursive"
++
++    invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_cas
++
++    const-string p0, "cursive"
++
++    invoke-static {p0, v1}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_cas
++    const-string v2, "sys_casual"
++
++    invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_custom
++
++    const-string p0, "casual"
++
++    invoke-static {p0, v1}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_custom
++    const-string v1, "custom"
++
++    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result p1
++
++    if-eqz p1, :ret_null
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->getCustomFontFile(Landroid/content/Context;)Ljava/io/File;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/io/File;->exists()Z
++
++    move-result p1
++
++    if-eqz p1, :ret_null
++
++    invoke-static {p0}, Landroid/graphics/Typeface;->createFromFile(Ljava/io/File;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_load
++
++    return-object p0
++
++    :catch_load
++    move-exception p0
++
++    const-string p1, "WatermarkFontHelper"
++
++    const-string v1, "loadUncached failed"
++
++    invoke-static {p1, v1, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
++
++    :ret_null
++    return-object v0
++.end method
++
++.method public static onActivityResult(Landroidx/fragment/app/Fragment;IILandroid/content/Intent;)Z
++    .locals 1
++
++    const/16 v0, 0x464e
++
++    if-eq p1, v0, :ours
++
++    const/4 p0, 0x0
++
++    return p0
++
++    :ours
++    const/4 p1, -0x1
++
++    const/4 v0, 0x1
++
++    if-ne p2, p1, :done
++
++    if-eqz p3, :done
++
++    if-eqz p0, :done
++
++    invoke-virtual {p3}, Landroid/content/Intent;->getData()Landroid/net/Uri;
++
++    move-result-object p1
++
++    if-eqz p1, :done
++
++    invoke-static {p0, p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->importCustomFont(Landroidx/fragment/app/Fragment;Landroid/net/Uri;)V
++
++    :done
++    return v0
++.end method
++
++.method private static queryDisplayName(Landroid/content/Context;Landroid/net/Uri;)Ljava/lang/String;
++    .locals 7
++
++    const/4 v0, 0x0
++
++    :try_start_0
++    invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
++
++    move-result-object v1
++
++    const-string p0, "_display_name"
++
++    filled-new-array {p0}, [Ljava/lang/String;
++
++    move-result-object v3
++
++    const/4 v4, 0x0
++
++    const/4 v5, 0x0
++
++    const/4 v6, 0x0
++
++    move-object v2, p1
++
++    invoke-virtual/range {v1 .. v6}, Landroid/content/ContentResolver;->query(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;
++
++    move-result-object p0
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_q
++    .catchall {:try_start_0 .. :try_end_0} :fin_q
++
++    move-object v0, p0
++
++    if-eqz v0, :close_q
++
++    :try_start_1
++    invoke-interface {v0}, Landroid/database/Cursor;->moveToFirst()Z
++
++    move-result p0
++
++    if-eqz p0, :close_q
++
++    const/4 p0, 0x0
++
++    invoke-interface {v0, p0}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
++
++    move-result-object p0
++
++    if-eqz p0, :close_q
++
++    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_q
++    .catchall {:try_start_1 .. :try_end_1} :fin_q
++
++    if-nez v1, :close_q
++
++    :try_start_2
++    invoke-interface {v0}, Landroid/database/Cursor;->close()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :ret_name
++
++    :ret_name
++    return-object p0
++
++    :close_q
++    if-eqz v0, :fallback
++
++    :try_start_3
++    invoke-interface {v0}, Landroid/database/Cursor;->close()V
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :fallback
++
++    goto :fallback
++
++    :fin_q
++    move-exception p0
++
++    if-eqz v0, :throw_q
++
++    :try_start_4
++    invoke-interface {v0}, Landroid/database/Cursor;->close()V
++    :try_end_4
++    .catch Ljava/lang/Throwable; {:try_start_4 .. :try_end_4} :throw_q
++
++    :throw_q
++    throw p0
++
++    :catch_q
++    if-eqz v0, :fallback
++
++    :try_start_5
++    invoke-interface {v0}, Landroid/database/Cursor;->close()V
++    :try_end_5
++    .catch Ljava/lang/Throwable; {:try_start_5 .. :try_end_5} :fallback
++
++    :fallback
++    invoke-virtual {p1}, Landroid/net/Uri;->getLastPathSegment()Ljava/lang/String;
++
++    move-result-object p0
++
++    if-eqz p0, :default_fn
++
++    const/16 p1, 0x2f
++
++    invoke-virtual {p0, p1}, Ljava/lang/String;->lastIndexOf(I)I
++
++    move-result p1
++
++    if-ltz p1, :chk_colon
++
++    add-int/lit8 p1, p1, 0x1
++
++    invoke-virtual {p0, p1}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object p0
++
++    :chk_colon
++    invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
++
++    move-result p1
++
++    if-nez p1, :default_fn
++
++    return-object p0
++
++    :default_fn
++    const-string p0, "custom.ttf"
++
++    return-object p0
++.end method
++
++.method public static resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++    .locals 5
++
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getSelectedKey()Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++
++    if-eqz v1, :have_key
++
++    return-object p0
++
++    :have_key
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->ctx()Landroid/content/Context;
++
++    move-result-object v1
++
++    if-nez v1, :load_base
++
++    return-object p0
++
++    :load_base
++    invoke-static {v1, v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->loadCached(Landroid/content/Context;Ljava/lang/String;)Landroid/graphics/Typeface;
++
++    move-result-object v0
++
++    if-nez v0, :chk_style
++
++    return-object p0
++
++    :chk_style
++    if-nez p0, :preserve_w
++
++    return-object v0
++
++    :preserve_w
++    :try_start_0
++    invoke-virtual {p0}, Landroid/graphics/Typeface;->getWeight()I
++
++    move-result v1
++
++    invoke-virtual {p0}, Landroid/graphics/Typeface;->isItalic()Z
++
++    move-result v2
++
++    const/4 v3, 0x1
++
++    if-ge v1, v3, :chk_max
++
++    const/16 v1, 0x190
++
++    :chk_max
++    const/16 v4, 0x3e8
++
++    if-le v1, v4, :chk_noop
++
++    move v1, v4
++
++    :chk_noop
++    invoke-virtual {v0}, Landroid/graphics/Typeface;->getWeight()I
++
++    move-result v4
++
++    if-ne v4, v1, :create_w
++
++    invoke-virtual {v0}, Landroid/graphics/Typeface;->isItalic()Z
++
++    move-result v4
++
++    if-ne v4, v2, :create_w
++
++    return-object v0
++
++    :create_w
++    invoke-static {v0, v1, v2}, Landroid/graphics/Typeface;->create(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;
++
++    move-result-object p0
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :fallback_base
++
++    if-eqz p0, :fallback_base
++
++    return-object p0
++
++    :fallback_base
++    return-object v0
++.end method
++
++.method public static showDialog(Lcom/android/camera/fragment/settings/BasePreferenceFragment;)V
++    .locals 7
++
++    if-nez p0, :go
++
++    return-void
++
++    :go
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->init(Landroid/content/Context;)V
++
++    iget-object v1, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->w:Landroidx/preference/PreferenceScreen;
++
++    if-eqz v1, :no_pref
++
++    const-string v2, "pref_mod_watermark_font"
++
++    invoke-virtual {v1, v2}, Landroidx/preference/PreferenceGroup;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
++
++    move-result-object v1
++
++    goto :got_pref
++
++    :no_pref
++    const/4 v1, 0x0
++
++    :got_pref
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getSelectedKey()Ljava/lang/String;
++
++    move-result-object v2
++
++    sget-object v3, Lcom/android/camera/watermark/WatermarkFontHelper;->KEYS:[Ljava/lang/String;
++
++    array-length v4, v3
++
++    const/4 v5, 0x0
++
++    :loop
++    if-ge v5, v4, :not_found
++
++    aget-object v6, v3, v5
++
++    invoke-virtual {v6, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v6
++
++    if-eqz v6, :next_i
++
++    goto :found
++
++    :next_i
++    add-int/lit8 v5, v5, 0x1
++
++    goto :loop
++
++    :not_found
++    const/4 v5, 0x0
++
++    :found
++    new-instance v2, Lcom/android/camera/watermark/WatermarkFontHelper$1;
++
++    invoke-direct {v2, p0, v0, v1}, Lcom/android/camera/watermark/WatermarkFontHelper$1;-><init>(Landroidx/fragment/app/Fragment;Landroid/app/Activity;Landroidx/preference/Preference;)V
++
++    new-instance p0, Landroid/app/AlertDialog$Builder;
++
++    invoke-direct {p0, v0}, Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
++
++    const-string v0, "Watermark font"
++
++    invoke-virtual {p0, v0}, Landroid/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
++
++    sget-object v0, Lcom/android/camera/watermark/WatermarkFontHelper;->LABELS:[Ljava/lang/CharSequence;
++
++    invoke-virtual {p0, v0, v5, v2}, Landroid/app/AlertDialog$Builder;->setSingleChoiceItems([Ljava/lang/CharSequence;ILandroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
++
++    const-string v0, "Cancel"
++
++    const/4 v1, 0x0
++
++    invoke-virtual {p0, v0, v1}, Landroid/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
++
++    invoke-virtual {p0}, Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
++
++    return-void
++.end method
++
++.method public static updatePreference(Landroidx/preference/Preference;)V
++    .locals 2
++
++    if-nez p0, :go
++
++    return-void
++
++    :go
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getDisplaySummary()Ljava/lang/String;
++
++    move-result-object v0
++
++    instance-of v1, p0, Lmiuix/preference/TextPreference;
++
++    if-eqz v1, :fallback_sum
++
++    check-cast p0, Lmiuix/preference/TextPreference;
++
++    invoke-virtual {p0, v0}, Lmiuix/preference/TextPreference;->setText(Ljava/lang/String;)V
++
++    return-void
++
++    :fallback_sum
++    invoke-virtual {p0, v0}, Landroidx/preference/Preference;->setSummary(Ljava/lang/CharSequence;)V
++
++    return-void
++.end method
++
++.method private static resIdForKey(Ljava/lang/String;)I
++    .locals 1
++
++    const-string v0, "lg1056_reg"
++
++    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :c1
++
++    const p0, 0x7f090001
++
++    return p0
++
++    :c1
++    const-string v0, "lg1056_light"
++
++    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :c2
++
++    const p0, 0x7f090000
++
++    return p0
++
++    :c2
++    const-string v0, "oxanium_reg"
++
++    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :c3
++
++    const p0, 0x7f090009
++
++    return p0
++
++    :c3
++    const-string v0, "oxanium_med"
++
++    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :c4
++
++    const p0, 0x7f090008
++
++    return p0
++
++    :c4
++    const-string v0, "oxanium_bold"
++
++    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :c5
++
++    const p0, 0x7f090006
++
++    return p0
++
++    :c5
++    const-string v0, "oxanium_light"
++
++    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :ret0
++
++    const p0, 0x7f090007
++
++    return p0
++
++    :ret0
++    const/4 p0, 0x0
++
++    return p0
++.end method
++
++.method private static firstExisting([Ljava/lang/String;)Ljava/lang/String;
++    .locals 5
++
++    array-length v0, p0
++
++    const/4 v1, 0x0
++
++    :loop
++    if-ge v1, v0, :none
++
++    aget-object v2, p0, v1
++
++    new-instance v3, Ljava/io/File;
++
++    invoke-direct {v3, v2}, Ljava/io/File;-><init>(Ljava/lang/String;)V
++
++    invoke-virtual {v3}, Ljava/io/File;->isFile()Z
++
++    move-result v4
++
++    if-eqz v4, :next_i
++
++    invoke-virtual {v3}, Ljava/io/File;->canRead()Z
++
++    move-result v3
++
++    if-eqz v3, :next_i
++
++    return-object v2
++
++    :next_i
++    add-int/lit8 v1, v1, 0x1
++
++    goto :loop
++
++    :none
++    const/4 p0, 0x0
++
++    return-object p0
++.end method
++
++.method private static systemPathForKey(Ljava/lang/String;)Ljava/lang/String;
++    .locals 4
++
++    const/4 v0, 0x1
++
++    const/4 v1, 0x0
++
++    const-string v2, "sys_serif"
++
++    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_cond
++
++    new-array p0, v0, [Ljava/lang/String;
++
++    const-string v0, "/system/fonts/NotoSerif-Regular.ttf"
++
++    aput-object v0, p0, v1
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->firstExisting([Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_cond
++    const-string v2, "sys_condensed"
++
++    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_sc
++
++    const/4 p0, 0x3
++
++    new-array p0, p0, [Ljava/lang/String;
++
++    const-string v2, "/product/fonts/RobotoCondensed-Regular.ttf"
++
++    aput-object v2, p0, v1
++
++    const-string v1, "/system/fonts/RobotoCondensed-Regular.ttf"
++
++    aput-object v1, p0, v0
++
++    const/4 v0, 0x2
++
++    const-string v1, "/system/fonts/Roboto-Regular.ttf"
++
++    aput-object v1, p0, v0
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->firstExisting([Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_sc
++    const-string v2, "sys_smallcaps"
++
++    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_mono
++
++    new-array p0, v0, [Ljava/lang/String;
++
++    const-string v0, "/system/fonts/CarroisGothicSC-Regular.ttf"
++
++    aput-object v0, p0, v1
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->firstExisting([Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_mono
++    const-string v2, "sys_mono"
++
++    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_curs
++
++    const/4 p0, 0x2
++
++    new-array p0, p0, [Ljava/lang/String;
++
++    const-string v2, "/system/fonts/DroidSansMono.ttf"
++
++    aput-object v2, p0, v1
++
++    const-string v1, "/system/fonts/CutiveMono.ttf"
++
++    aput-object v1, p0, v0
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->firstExisting([Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_curs
++    const-string v2, "sys_cursive"
++
++    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :c_cas
++
++    new-array p0, v0, [Ljava/lang/String;
++
++    const-string v0, "/system/fonts/DancingScript-Regular.ttf"
++
++    aput-object v0, p0, v1
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->firstExisting([Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :c_cas
++    const-string v2, "sys_casual"
++
++    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :none
++
++    new-array p0, v0, [Ljava/lang/String;
++
++    const-string v0, "/system/fonts/ComingSoon.ttf"
++
++    aput-object v0, p0, v1
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->firstExisting([Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :none
++    const/4 p0, 0x0
++
++    return-object p0
++.end method
++
++.method private static computeMiviSig(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
++    .locals 3
++
++    const-string v0, "custom"
++
++    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :preset_sig
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->getCustomFontFile(Landroid/content/Context;)Ljava/io/File;
++
++    move-result-object p0
++
++    new-instance v0, Ljava/lang/StringBuilder;
++
++    const-string v1, "custom:"
++
++    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++
++    invoke-virtual {p0}, Ljava/io/File;->length()J
++
++    move-result-wide v1
++
++    invoke-virtual {v0, v1, v2}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
++
++    const-string v1, ":"
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {p0}, Ljava/io/File;->lastModified()J
++
++    move-result-wide v1
++
++    invoke-virtual {v0, v1, v2}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :preset_sig
++    invoke-static {p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->systemPathForKey(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p0
++
++    if-eqz p0, :key_only
++
++    new-instance v0, Ljava/lang/StringBuilder;
++
++    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
++
++    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const-string p1, ":"
++
++    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :key_only
++    return-object p1
++.end method
++
++.method private static copyStreamToFile(Ljava/io/InputStream;Ljava/io/File;)Z
++    .locals 5
++
++    const/4 v0, 0x0
++
++    if-nez p0, :start_cp
++
++    return v0
++
++    :start_cp
++    const/4 v1, 0x0
++
++    :try_start_0
++    new-instance v2, Ljava/io/FileOutputStream;
++
++    invoke-direct {v2, p1}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_cp
++    .catchall {:try_start_0 .. :try_end_0} :fin_cp
++
++    move-object v1, v2
++
++    const/16 v2, 0x2000
++
++    :try_start_1
++    new-array v2, v2, [B
++
++    :loop
++    invoke-virtual {p0, v2}, Ljava/io/InputStream;->read([B)I
++
++    move-result v3
++
++    const/4 v4, -0x1
++
++    if-eq v3, v4, :done_cp
++
++    invoke-virtual {v1, v2, v0, v3}, Ljava/io/OutputStream;->write([BII)V
++
++    goto :loop
++
++    :done_cp
++    invoke-virtual {v1}, Ljava/io/OutputStream;->flush()V
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_cp
++    .catchall {:try_start_1 .. :try_end_1} :fin_cp
++
++    const/4 v0, 0x1
++
++    :close_cp
++    if-eqz v1, :ret_cp
++
++    :try_start_2
++    invoke-virtual {v1}, Ljava/io/OutputStream;->close()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :ret_cp
++
++    :ret_cp
++    return v0
++
++    :catch_cp
++    goto :close_cp
++
++    :fin_cp
++    move-exception p0
++
++    if-eqz v1, :throw_cp
++
++    :try_start_3
++    invoke-virtual {v1}, Ljava/io/OutputStream;->close()V
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :throw_cp
++
++    :throw_cp
++    throw p0
++.end method
++
++.method private static writeMiviFont(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Z
++    .locals 5
++
++    new-instance v0, Ljava/io/File;
++
++    invoke-virtual {p2}, Ljava/io/File;->getParentFile()Ljava/io/File;
++
++    move-result-object v1
++
++    const-string v2, "custom_wf.tmp"
++
++    invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    const/4 v1, 0x0
++
++    const/4 v2, 0x0
++
++    :try_start_0
++    const-string v3, "custom"
++
++    invoke-virtual {v3, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v3
++
++    if-eqz v3, :chk_sys
++
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->getCustomFontFile(Landroid/content/Context;)Ljava/io/File;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/io/File;->isFile()Z
++
++    move-result p1
++
++    if-eqz p1, :ret_fail
++
++    invoke-static {p0, v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->copyFile(Ljava/io/File;Ljava/io/File;)Z
++
++    move-result v1
++
++    goto :mv_tmp
++
++    :chk_sys
++    invoke-static {p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->systemPathForKey(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v3
++
++    if-eqz v3, :chk_res
++
++    new-instance p0, Ljava/io/File;
++
++    invoke-direct {p0, v3}, Ljava/io/File;-><init>(Ljava/lang/String;)V
++
++    invoke-static {p0, v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->copyFile(Ljava/io/File;Ljava/io/File;)Z
++
++    move-result v1
++
++    goto :mv_tmp
++
++    :chk_res
++    invoke-static {p1}, Lcom/android/camera/watermark/WatermarkFontHelper;->resIdForKey(Ljava/lang/String;)I
++
++    move-result p1
++
++    if-eqz p1, :ret_fail
++
++    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
++
++    move-result-object p0
++
++    invoke-virtual {p0, p1}, Landroid/content/res/Resources;->openRawResource(I)Ljava/io/InputStream;
++
++    move-result-object v2
++
++    invoke-static {v2, v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->copyStreamToFile(Ljava/io/InputStream;Ljava/io/File;)Z
++
++    move-result v1
++
++    :mv_tmp
++    if-eqz v2, :chk_mv
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_wf
++    .catchall {:try_start_0 .. :try_end_0} :fin_wf
++
++    :try_start_1
++    invoke-virtual {v2}, Ljava/io/InputStream;->close()V
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :chk_mv
++
++    :chk_mv
++    if-eqz v1, :ret_fail
++
++    invoke-virtual {p2}, Ljava/io/File;->exists()Z
++
++    move-result p0
++
++    if-eqz p0, :do_ren
++
++    invoke-virtual {p2}, Ljava/io/File;->delete()Z
++
++    :do_ren
++    invoke-virtual {v0, p2}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
++
++    move-result p0
++
++    return p0
++
++    :ret_fail
++    invoke-virtual {v0}, Ljava/io/File;->exists()Z
++
++    move-result p0
++
++    if-eqz p0, :ret0
++
++    invoke-virtual {v0}, Ljava/io/File;->delete()Z
++
++    :ret0
++    const/4 p0, 0x0
++
++    return p0
++
++    :catch_wf
++    if-eqz v2, :ret_fail
++
++    :try_start_2
++    invoke-virtual {v2}, Ljava/io/InputStream;->close()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :ret_fail
++
++    goto :ret_fail
++
++    :fin_wf
++    move-exception p0
++
++    if-eqz v2, :throw_wf
++
++    :try_start_3
++    invoke-virtual {v2}, Ljava/io/InputStream;->close()V
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :throw_wf
++
++    :throw_wf
++    throw p0
++.end method
++
++.method private static readTag(Ljava/io/File;)Ljava/lang/String;
++    .locals 5
++
++    invoke-virtual {p0}, Ljava/io/File;->isFile()Z
++
++    move-result v0
++
++    const/4 v1, 0x0
++
++    if-nez v0, :open_t
++
++    return-object v1
++
++    :open_t
++    const/4 v0, 0x0
++
++    :try_start_0
++    new-instance v2, Ljava/io/FileInputStream;
++
++    invoke-direct {v2, p0}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_t
++    .catchall {:try_start_0 .. :try_end_0} :fin_t
++
++    move-object v0, v2
++
++    const/16 p0, 0x80
++
++    :try_start_1
++    new-array p0, p0, [B
++
++    invoke-virtual {v0, p0}, Ljava/io/InputStream;->read([B)I
++
++    move-result v2
++
++    if-lez v2, :close_t
++
++    new-instance v3, Ljava/lang/String;
++
++    const/4 v4, 0x0
++
++    invoke-direct {v3, p0, v4, v2}, Ljava/lang/String;-><init>([BII)V
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_t
++    .catchall {:try_start_1 .. :try_end_1} :fin_t
++
++    :try_start_2
++    invoke-virtual {v0}, Ljava/io/InputStream;->close()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :ret_s
++
++    :ret_s
++    return-object v3
++
++    :close_t
++    :try_start_3
++    invoke-virtual {v0}, Ljava/io/InputStream;->close()V
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :done_t
++
++    :done_t
++    return-object v1
++
++    :catch_t
++    if-eqz v0, :done_t
++
++    :try_start_4
++    invoke-virtual {v0}, Ljava/io/InputStream;->close()V
++    :try_end_4
++    .catch Ljava/lang/Throwable; {:try_start_4 .. :try_end_4} :done_t
++
++    goto :done_t
++
++    :fin_t
++    move-exception p0
++
++    if-eqz v0, :throw_t
++
++    :try_start_5
++    invoke-virtual {v0}, Ljava/io/InputStream;->close()V
++    :try_end_5
++    .catch Ljava/lang/Throwable; {:try_start_5 .. :try_end_5} :throw_t
++
++    :throw_t
++    throw p0
++.end method
++
++.method private static writeTag(Ljava/io/File;Ljava/lang/String;)V
++    .locals 2
++
++    const/4 v0, 0x0
++
++    :try_start_0
++    new-instance v1, Ljava/io/FileOutputStream;
++
++    invoke-direct {v1, p0}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_wt
++    .catchall {:try_start_0 .. :try_end_0} :fin_wt
++
++    move-object v0, v1
++
++    :try_start_1
++    invoke-virtual {p1}, Ljava/lang/String;->getBytes()[B
++
++    move-result-object p0
++
++    invoke-virtual {v0, p0}, Ljava/io/OutputStream;->write([B)V
++
++    invoke-virtual {v0}, Ljava/io/OutputStream;->flush()V
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_wt
++    .catchall {:try_start_1 .. :try_end_1} :fin_wt
++
++    :try_start_2
++    invoke-virtual {v0}, Ljava/io/OutputStream;->close()V
++    :try_end_2
++    .catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :done_wt
++
++    :done_wt
++    return-void
++
++    :catch_wt
++    if-eqz v0, :done_wt
++
++    :try_start_3
++    invoke-virtual {v0}, Ljava/io/OutputStream;->close()V
++    :try_end_3
++    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :done_wt
++
++    goto :done_wt
++
++    :fin_wt
++    move-exception p0
++
++    if-eqz v0, :throw_wt
++
++    :try_start_4
++    invoke-virtual {v0}, Ljava/io/OutputStream;->close()V
++    :try_end_4
++    .catch Ljava/lang/Throwable; {:try_start_4 .. :try_end_4} :throw_wt
++
++    :throw_wt
++    throw p0
++.end method
++
++.method public static patchMiviFontJson(Lorg/json/JSONObject;)V
++    .locals 2
++
++    if-nez p0, :go
++
++    return-void
++
++    :go
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getSelectedKey()Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v0
++
++    if-eqz v0, :patch
++
++    return-void
++
++    :patch
++    :try_start_0
++    const-string v0, "typeface"
++
++    const-string v1, "@file=custom_wf.ttf"
++
++    invoke-virtual {p0, v0, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
++
++    const-string v0, "variation"
++
++    const-string v1, ""
++
++    invoke-virtual {p0, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++
++    if-eqz v1, :done
++
++    const-string v1, "'wght' 400"
++
++    invoke-virtual {p0, v0, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :done
++
++    :done
++    return-void
++.end method
++
++.method public static stageMiviFont(Ljava/nio/file/Path;Ljava/nio/file/Path;)V
++    .locals 7
++
++    if-eqz p0, :ret
++
++    if-nez p1, :chk_key
++
++    :ret
++    return-void
++
++    :chk_key
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getSelectedKey()Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++
++    if-eqz v1, :chk_ctx
++
++    return-void
++
++    :chk_ctx
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->ctx()Landroid/content/Context;
++
++    move-result-object v1
++
++    if-nez v1, :go_stage
++
++    return-void
++
++    :go_stage
++    :try_start_0
++    invoke-static {v1, v0}, Lcom/android/camera/watermark/WatermarkFontHelper;->computeMiviSig(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v2
++
++    invoke-interface {p0}, Ljava/nio/file/Path;->toFile()Ljava/io/File;
++
++    move-result-object p0
++
++    new-instance v3, Ljava/io/File;
++
++    const-string v4, "custom_wf.ttf"
++
++    invoke-direct {v3, p0, v4}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    new-instance v5, Ljava/io/File;
++
++    const-string v6, "custom_wf.tag"
++
++    invoke-direct {v5, p0, v6}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    invoke-interface {p1}, Ljava/nio/file/Path;->toString()Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {v3}, Ljava/io/File;->isFile()Z
++
++    move-result v6
++
++    if-eqz v6, :do_write
++
++    invoke-static {v5}, Lcom/android/camera/watermark/WatermarkFontHelper;->readTag(Ljava/io/File;)Ljava/lang/String;
++
++    move-result-object v6
++
++    invoke-virtual {v2, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v6
++
++    if-eqz v6, :do_write
++
++    invoke-static {p0, v4}, LUa/a;->b(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v6
++
++    if-eqz v6, :do_copy
++
++    return-void
++
++    :do_write
++    invoke-static {v1, v0, v3}, Lcom/android/camera/watermark/WatermarkFontHelper;->writeMiviFont(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Z
++
++    move-result v0
++
++    if-nez v0, :upd_tag
++
++    return-void
++
++    :upd_tag
++    invoke-static {v5, v2}, Lcom/android/camera/watermark/WatermarkFontHelper;->writeTag(Ljava/io/File;Ljava/lang/String;)V
++
++    invoke-static {p0, v4}, LUa/a;->b(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :do_copy
++
++    invoke-static {p0, v4}, LUa/a;->a(Ljava/lang/String;Ljava/lang/String;)Z
++
++    :do_copy
++    invoke-virtual {v3}, Ljava/io/File;->toPath()Ljava/nio/file/Path;
++
++    move-result-object p0
++
++    invoke-interface {p1, v4}, Ljava/nio/file/Path;->resolve(Ljava/lang/String;)Ljava/nio/file/Path;
++
++    move-result-object p1
++
++    invoke-static {p0, p1}, Lo9/q;->d(Ljava/nio/file/Path;Ljava/nio/file/Path;)V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :done_stage
++
++    :done_stage
++    return-void
++.end method
+diff --git a/smali_classes3/q6/e.smali b/smali_classes3/q6/e.smali
+index a25ad74e..108f3e10 100644
+--- a/smali_classes3/q6/e.smali
++++ b/smali_classes3/q6/e.smali
+@@ -114,6 +114,10 @@
+ .method public static p(Landroid/graphics/Typeface;FF)Landroid/text/TextPaint;
+     .locals 2
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
+     new-instance v0, Landroid/text/TextPaint;
+ 
+     const/4 v1, 0x1
+diff --git a/smali_classes4/com/xiaomi/cam/watermark/b.smali b/smali_classes4/com/xiaomi/cam/watermark/b.smali
+index 63556d13..deb1dcb7 100644
+--- a/smali_classes4/com/xiaomi/cam/watermark/b.smali
++++ b/smali_classes4/com/xiaomi/cam/watermark/b.smali
+@@ -2344,6 +2344,8 @@
+ 
+     invoke-virtual {v13, v6, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+ 
++    invoke-static {v13}, Lcom/android/camera/watermark/WatermarkFontHelper;->patchMiviFontJson(Lorg/json/JSONObject;)V
++
+     iget-object v5, v9, LEc/a;->e:Ljava/lang/String;
+ 
+     const-string v6, "textAlign"
+@@ -2754,6 +2756,8 @@
+ 
+     invoke-static {v1}, Lo9/q;->f(Ljava/nio/file/Path;)V
+ 
++    invoke-static {v4, v1}, Lcom/android/camera/watermark/WatermarkFontHelper;->stageMiviFont(Ljava/nio/file/Path;Ljava/nio/file/Path;)V
++
+     invoke-virtual {v4}, Ljava/lang/Object;->toString()Ljava/lang/String;
+ 
+     move-result-object v2
+diff --git a/smali_classes4/ic/a.smali b/smali_classes4/ic/a.smali
+index 607a5db9..743711a6 100644
+--- a/smali_classes4/ic/a.smali
++++ b/smali_classes4/ic/a.smali
+@@ -23,6 +23,8 @@
+ 
+ .field public final j:I
+ 
++.field public final fontGen:I
++
+ .field public final k:Lic/e;
+ 
+ 
+@@ -60,6 +62,12 @@
+ 
+     iput-object p1, p0, Lic/a;->k:Lic/e;
+ 
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getGeneration()I
++
++    move-result p1
++
++    iput p1, p0, Lic/a;->fontGen:I
++
+     return-void
+ .end method
+ 
+@@ -92,6 +100,12 @@
+ 
+     iput-object p4, p0, Lic/a;->k:Lic/e;
+ 
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getGeneration()I
++
++    move-result p1
++
++    iput p1, p0, Lic/a;->fontGen:I
++
+     return-void
+ .end method
+ 
+@@ -126,6 +140,12 @@
+ 
+     iput-object p9, p0, Lic/a;->k:Lic/e;
+ 
++    invoke-static {}, Lcom/android/camera/watermark/WatermarkFontHelper;->getGeneration()I
++
++    move-result p1
++
++    iput p1, p0, Lic/a;->fontGen:I
++
+     return-void
+ .end method
+ 
+@@ -222,6 +242,12 @@
+ 
+     if-ne v2, v3, :cond_2
+ 
++    iget v2, p0, Lic/a;->fontGen:I
++
++    iget v3, p1, Lic/a;->fontGen:I
++
++    if-ne v2, v3, :cond_2
++
+     iget-object p0, p0, Lic/a;->k:Lic/e;
+ 
+     iget-object p1, p1, Lic/a;->k:Lic/e;
+@@ -302,6 +328,8 @@
+ 
+     iget-object v4, p0, Lic/a;->d:Ljava/lang/String;
+ 
++    iget v0, p0, Lic/a;->fontGen:I
++
+     filled-new-array/range {v1 .. v11}, [Ljava/lang/Object;
+ 
+     move-result-object p0
+@@ -310,5 +338,9 @@
+ 
+     move-result p0
+ 
++    mul-int/lit8 p0, p0, 0x1f
++
++    add-int/2addr p0, v0
++
+     return p0
+ .end method
+diff --git a/smali_classes5/Ke/a$a.smali b/smali_classes5/Ke/a$a.smali
+index bacc42ba..d405221d 100644
+--- a/smali_classes5/Ke/a$a.smali
++++ b/smali_classes5/Ke/a$a.smali
+@@ -542,6 +542,10 @@
+ 
+     invoke-static {p3, v0}, Lkotlin/jvm/internal/k;->f(Ljava/lang/Object;Ljava/lang/String;)V
+ 
++    invoke-static {p0}, Lcom/android/camera/watermark/WatermarkFontHelper;->resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++
++    move-result-object p0
++
+     new-instance v0, Landroid/text/TextPaint;
+ 
+     const/4 v1, 0x1
+diff --git a/smali_classes5/fb/c.smali b/smali_classes5/fb/c.smali
+index e028ff4c..d0e5a485 100644
+--- a/smali_classes5/fb/c.smali
++++ b/smali_classes5/fb/c.smali
+@@ -59,6 +59,10 @@
+ 
+     move-result-object v1
+ 
++    invoke-static {v1}, Lcom/android/camera/watermark/WatermarkFontHelper;->resolveTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
++
++    move-result-object v1
++
+     invoke-virtual {v0, v1}, Landroid/graphics/Paint;->setTypeface(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;
+ 
+     iput-object v0, p0, Lfb/c;->a:Landroid/graphics/Paint;
+-- 
+2.43.0
+
