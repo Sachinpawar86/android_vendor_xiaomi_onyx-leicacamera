@@ -1,0 +1,386 @@
+From ad622e59ff8f7d9157d3989acae2789d38ca3f74 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Mon, 28 Dec 2026 04:52:47 +0000
+Subject: [PATCH 64/64] onyx-leicacamera: Add smooth 1x-2x zoom slider and fix
+ zoom lag in Portrait mode
+
+- Enable continuous [1.0, 2.0] rear Portrait zoom range in PortraitZoomManager
+  when Portrait focal length (pb_master_key) is enabled (fixing the register
+  clobber in V4() and bypassing discrete focal-step snapping in hf(F)F), and
+  enable PortraitModule.isZoomEnabled() on rear Portrait.
+- Route Portrait 1x <-> 2x toggle and zoom slider updates through SmoothZoomHelper
+  (FragmentZoomToggle.ti / FragmentZoomPanel.pg) so focal transitions and slider
+  stop clicks step smoothly instead of jumping/stalling.
+- Allow long-press and horizontal scroll gestures on the Portrait zoom pill to
+  open FragmentZoomPanel, and update HorizontalStopPointScaleZoomSliderDrawAdapter
+  and StopPointScaleZoomSliderDrawAdapter to lay out the 10 ticks and [1.0, 2.0]
+  stop points over a 36-degree arc without a division-by-zero in mapValueToAngle().
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/Y5/w.smali                              | 79 +++++++++++++++----
+ .../mode/portrait/PortraitModule.smali        | 20 ++++-
+ .../fragment/dual/FragmentZoomPanel.smali     | 12 +++
+ .../fragment/dual/FragmentZoomToggle.smali    | 42 +++++-----
+ ...lStopPointScaleZoomSliderDrawAdapter.smali |  2 +-
+ .../StopPointScaleZoomSliderDrawAdapter.smali | 29 ++++++-
+ smali_classes3/t5/l$a.smali                   | 26 +++++-
+ 7 files changed, 170 insertions(+), 40 deletions(-)
+
+diff --git a/smali/Y5/w.smali b/smali/Y5/w.smali
+index d21dcc22..d899ab2d 100644
+--- a/smali/Y5/w.smali
++++ b/smali/Y5/w.smali
+@@ -633,13 +633,13 @@
+ 
+     if-eqz v0, :cond_4
+ 
+-    iget p0, p0, LX5/f;->c:I
++    iget v0, p0, LX5/f;->c:I
+ 
+-    invoke-static {p0}, Lcom/android/camera/data/data/h;->T0(I)Z
++    invoke-static {v0}, Lcom/android/camera/data/data/h;->T0(I)Z
+ 
+-    move-result p0
++    move-result v0
+ 
+-    if-eqz p0, :cond_4
++    if-eqz v0, :cond_4
+ 
+     invoke-virtual {v1}, Lg0/b0;->k()[F
+ 
+@@ -706,6 +706,65 @@
+     goto :goto_1
+ 
+     :cond_4
++    iget v0, p0, LX5/f;->c:I
++
++    const/16 v1, 0xab
++
++    if-ne v0, v1, :cond_onyx_v4_fallback
++
++    invoke-static {v1}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_onyx_v4_fallback
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Lf0/n;->K()Z
++
++    move-result v0
++
++    if-nez v0, :cond_onyx_v4_fallback
++
++    sget-object v0, Lv7/b$b;->a:Lv7/b;
++
++    iget-object v0, v0, Lv7/b;->e:Ldevice_common;
++
++    invoke-virtual {v0}, Ldevice_common;->p1()Landroid/util/SparseArray;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_onyx_v4_fallback
++
++    invoke-virtual {v0, v1}, Landroid/util/SparseArray;->get(I)Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, [Ljava/lang/Float;
++
++    if-eqz v0, :cond_onyx_v4_fallback
++
++    array-length v1, v0
++
++    if-lez v1, :cond_onyx_v4_fallback
++
++    new-instance v4, Landroid/util/Range;
++
++    aget-object v5, v0, v3
++
++    add-int/lit8 v1, v1, -0x1
++
++    aget-object v0, v0, v1
++
++    invoke-direct {v4, v5, v0}, Landroid/util/Range;-><init>(Ljava/lang/Comparable;Ljava/lang/Comparable;)V
++
++    move-object v0, v4
++
++    goto :goto_1
++
++    :cond_onyx_v4_fallback
+     move-object v0, v2
+ 
+     :cond_5
+@@ -880,18 +939,6 @@
+ 
+     if-eqz v2, :cond_0
+ 
+-    iget p0, p0, LX5/f;->c:I
+-
+-    invoke-static {p0}, Lcom/android/camera/data/data/h;->T0(I)Z
+-
+-    move-result p0
+-
+-    if-nez p0, :cond_3
+-
+-    invoke-virtual {v0, p1}, Lg0/b0;->p(F)F
+-
+-    move-result p1
+-
+     goto :goto_0
+ 
+     :cond_0
+diff --git a/smali_classes2/com/android/camera/features/mode/portrait/PortraitModule.smali b/smali_classes2/com/android/camera/features/mode/portrait/PortraitModule.smali
+index 6bc022e5..bf0b64df 100644
+--- a/smali_classes2/com/android/camera/features/mode/portrait/PortraitModule.smali
++++ b/smali_classes2/com/android/camera/features/mode/portrait/PortraitModule.smali
+@@ -1635,14 +1635,30 @@
+ 
+     if-nez v0, :cond_1
+ 
+-    iget p0, p0, Lcom/android/camera/module/BaseModule;->mModuleIndex:I
++    iget v0, p0, Lcom/android/camera/module/BaseModule;->mModuleIndex:I
++
++    invoke-static {v0}, Lcom/android/camera/data/data/h;->T0(I)Z
++
++    move-result p0
+ 
+-    invoke-static {p0}, Lcom/android/camera/data/data/h;->T0(I)Z
++    if-nez p0, :cond_1
++
++    invoke-static {v0}, Lcom/android/camera/data/data/h;->S0(I)Z
+ 
+     move-result p0
+ 
+     if-eqz p0, :cond_0
+ 
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Lf0/n;->K()Z
++
++    move-result p0
++
++    if-nez p0, :cond_0
++
+     goto :goto_0
+ 
+     :cond_0
+diff --git a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali
+index cae35d63..db8587ee 100644
+--- a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali
++++ b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali
+@@ -2202,6 +2202,12 @@
+ 
+     move-result v0
+ 
++    if-nez v0, :cond_0
++
++    invoke-static {v1}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result v0
++
+     if-eqz v0, :cond_2
+ 
+     :cond_0
+@@ -3560,6 +3566,12 @@
+ 
+     move-result p2
+ 
++    if-nez p2, :cond_0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result p2
++
+     if-eqz p2, :cond_2
+ 
+     :cond_0
+diff --git a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali
+index 17202a5f..6163caf3 100644
+--- a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali
++++ b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali
+@@ -1943,6 +1943,23 @@
+ 
+     if-ne v1, v11, :cond_18
+ 
++    invoke-static {v1}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result v1
++
++    if-eqz v1, :cond_onyx_17_pg
++
++    invoke-static {}, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->Gf()Z
++
++    move-result v1
++
++    if-eqz v1, :cond_onyx_17_pg
++
++    invoke-virtual {v0, v5, v2}, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->ti(FI)V
++
++    goto/16 :goto_c
++
++    :cond_onyx_17_pg
+     iget v0, v0, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->p:I
+ 
+     invoke-static {v5, v0}, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->pg(FI)V
+@@ -2269,25 +2286,6 @@
+ 
+     check-cast v3, Lg0/r0;
+ 
+-    iget v4, v0, Lcom/android/camera/fragment/BaseFragment;->mCurrentMode:I
+-
+-    invoke-static {v4}, Lcom/android/camera/data/data/h;->S0(I)Z
+-
+-    move-result v4
+-
+-    if-eqz v4, :cond_2e
+-
+-    iget-boolean v3, v3, Lg0/r0;->o:Z
+-
+-    if-nez v3, :cond_2e
+-
+-    iget v0, v0, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->p:I
+-
+-    invoke-static {v1, v0}, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->pg(FI)V
+-
+-    goto :goto_c
+-
+-    :cond_2e
+     invoke-virtual {v0, v1, v2}, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->ti(FI)V
+ 
+     goto :goto_c
+@@ -4689,6 +4687,12 @@
+ 
+     move-result v0
+ 
++    if-nez v0, :cond_0
++
++    invoke-static {v2}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result v0
++
+     if-eqz v0, :cond_1
+ 
+     :cond_0
+diff --git a/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/HorizontalStopPointScaleZoomSliderDrawAdapter.smali b/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/HorizontalStopPointScaleZoomSliderDrawAdapter.smali
+index e86d027a..c8f8fdc9 100644
+--- a/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/HorizontalStopPointScaleZoomSliderDrawAdapter.smali
++++ b/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/HorizontalStopPointScaleZoomSliderDrawAdapter.smali
+@@ -208,7 +208,7 @@
+ 
+     move-result v1
+ 
+-    const/4 v2, 0x2
++    const/4 v2, 0x1
+ 
+     if-le v1, v2, :cond_6
+ 
+diff --git a/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali b/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali
+index 45ee9c37..ca6a0d53 100644
+--- a/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali
++++ b/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali
+@@ -5045,8 +5045,17 @@
+ 
+     move-result v5
+ 
++    const/4 v6, 0x1
++
++    if-le v5, v6, :cond_5
++
+     add-int/lit8 v5, v5, -0x2
+ 
++    if-ge v5, v6, :cond_onyx_mva_bound
++
++    move v5, v6
++
++    :cond_onyx_mva_bound
+     if-ge v0, v5, :cond_5
+ 
+     iget-object v4, p0, Lcom/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter;->mZoomIndexs:Ljava/util/List;
+@@ -6198,14 +6207,32 @@
+ 
+     move-result v0
+ 
+-    if-eqz v0, :cond_2
++    if-nez v0, :cond_onyx_36_angle
++
++    iget v0, p0, Lcom/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter;->mCurrentMode:I
++
++    const/16 v2, 0xab
+ 
++    if-ne v0, v2, :cond_onyx_no_angle
++
++    if-nez v1, :cond_onyx_no_angle
++
++    invoke-static {v0}, Lcom/android/camera/data/data/h;->S0(I)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_onyx_no_angle
++
++    :cond_onyx_36_angle
+     iget v0, p0, Lcom/android/camera2/compat/theme/custom/mm/zoom/BaseScaleZoomView$BaseScaleZoomDrawAdapter;->mUnitCount:F
+ 
+     mul-float/2addr v0, v3
+ 
+     iput v0, p0, Lcom/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter;->mTotalAngle:F
+ 
++    :cond_onyx_no_angle
++    const/4 v2, 0x0
++
+     :cond_2
+     :goto_1
+     iget-object v0, p0, Lcom/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter;->mContext:Landroid/content/Context;
+diff --git a/smali_classes3/t5/l$a.smali b/smali_classes3/t5/l$a.smali
+index 27253fa4..f047082c 100644
+--- a/smali_classes3/t5/l$a.smali
++++ b/smali_classes3/t5/l$a.smali
+@@ -304,7 +304,17 @@
+ 
+     move-result p0
+ 
+-    if-eqz p0, :cond_0
++    if-nez p0, :cond_1
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Lf0/n;->K()Z
++
++    move-result p0
++
++    if-nez p0, :cond_0
+ 
+     goto :goto_0
+ 
+@@ -673,6 +683,20 @@
+ 
+     move-result p3
+ 
++    if-nez p3, :cond_4
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object p1
++
++    invoke-virtual {p1}, Lf0/n;->K()Z
++
++    move-result p1
++
++    if-nez p1, :cond_4
++
++    const/4 p3, 0x1
++
+     :cond_4
+     invoke-static {}, La4/a;->i()Z
+ 
+-- 
+2.43.0
+
