@@ -1,0 +1,32 @@
+From dcad7c14488fe529c59919c4bc04277d1352b23b Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Mon, 28 Dec 2026 00:53:27 +0000
+Subject: [PATCH 56/60] onyx-leicacamera: Disable PreloadReceiver on boot
+
+Disable com.android.camera.PreloadReceiver and mark it non-exported in
+AndroidManifest.xml. On Onyx this receiver only ran on BOOT_COMPLETED to
+instantiate CaptureModule, warm up the background camera executor, and
+re-call SettingUploadJobService (already disabled in 0017), while
+exposing unused POPUP_UPDOWN_FAILED and PRELOAD_CAMERA receivers.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ AndroidManifest.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 5c80980a..ea85d419 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -128,7 +128,7 @@
+                 <action android:name="android.intent.action.CAMERA_BUTTON"/>
+             </intent-filter>
+         </receiver>
+-        <receiver android:exported="true" android:name="com.android.camera.PreloadReceiver">
++        <receiver android:enabled="false" android:exported="false" android:name="com.android.camera.PreloadReceiver">
+             <intent-filter>
+                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
+             </intent-filter>
+-- 
+2.43.0
+
