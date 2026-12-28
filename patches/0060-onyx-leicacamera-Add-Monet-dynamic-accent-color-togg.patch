@@ -1,0 +1,371 @@
+From aae42a1509e0b793d9052ffbf848715e883ed6e9 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Mon, 28 Dec 2026 00:53:27 +0000
+Subject: [PATCH 60/60] onyx-leicacamera: Add Monet dynamic accent color toggle
+
+Add a Dynamic colors (Monet) switch (pref_monet_color_key) under
+Settings -> General -> Customization, and resolve Material You system
+accent palette colors across Camera accents (s.x), MIUI switches (Mi/b),
+and ToggleSwitch with live settings list refresh.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/com/android/camera/data/data/s.smali    | 121 ++++++++++++++++++
+ .../CameraCommonPreferenceFragment.smali      |  87 +++++++++++++
+ .../com/android/camera/ui/ToggleSwitch.smali  |   8 ++
+ smali_classes6/Mi/b.smali                     |  49 +++++++
+ 4 files changed, 265 insertions(+)
+
+diff --git a/smali/com/android/camera/data/data/s.smali b/smali/com/android/camera/data/data/s.smali
+index d8aa2a99..1e411dd5 100644
+--- a/smali/com/android/camera/data/data/s.smali
++++ b/smali/com/android/camera/data/data/s.smali
+@@ -3769,6 +3769,29 @@
+ 
+     move-result-object v0
+ 
++    const-string v1, "pref_monet_color_key"
++
++    const/4 v2, 0x0
++
++    invoke-virtual {v0, v1, v2}, LV9/a;->g(Ljava/lang/String;Z)Z
++
++    move-result v1
++
++    if-eqz v1, :not_monet
++
++    invoke-static {}, Lcom/xiaomi/camera/basic/Global;->getApplication()Landroid/app/Application;
++
++    move-result-object v0
++
++    const v1, 0x106003c
++
++    invoke-virtual {v0, v1}, Landroid/app/Application;->getColor(I)I
++
++    move-result v0
++
++    return v0
++
++    :not_monet
+     iget-boolean v1, v0, Lf0/n;->x:Z
+ 
+     if-eqz v1, :cond_0
+@@ -4125,3 +4148,101 @@
+     :goto_0
+     return-void
+ .end method
++
++
++.method public static getSwitchColor(Landroid/content/Context;I)I
++    .locals 3
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object v0
++
++    const-string v1, "pref_monet_color_key"
++
++    const/4 v2, 0x0
++
++    invoke-virtual {v0, v1, v2}, LV9/a;->g(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    if-eqz v0, :stock
++
++    if-nez p0, :have_ctx
++
++    invoke-static {}, Lcom/xiaomi/camera/basic/Global;->getApplication()Landroid/app/Application;
++
++    move-result-object p0
++
++    :have_ctx
++    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
++
++    move-result-object v0
++
++    iget v0, v0, Landroid/content/res/Configuration;->uiMode:I
++
++    and-int/lit8 v0, v0, 0x30
++
++    const/16 v1, 0x20
++
++    if-ne v0, v1, :light
++
++    const v0, 0x106003d
++
++    goto :get_col
++
++    :light
++    const v0, 0x106003f
++
++    :get_col
++    invoke-virtual {p0, v0}, Landroid/content/Context;->getColor(I)I
++
++    move-result p0
++
++    return p0
++
++    :stock
++    return p1
++.end method
++
++.method public static refreshSwitches(Landroid/view/View;)V
++    .locals 3
++
++    if-nez p0, :do_ref
++
++    return-void
++
++    :do_ref
++    invoke-virtual {p0}, Landroid/view/View;->invalidate()V
++
++    instance-of v0, p0, Landroid/view/ViewGroup;
++
++    if-eqz v0, :done
++
++    check-cast p0, Landroid/view/ViewGroup;
++
++    invoke-virtual {p0}, Landroid/view/ViewGroup;->getChildCount()I
++
++    move-result v0
++
++    const/4 v1, 0x0
++
++    :loop
++    if-ge v1, v0, :done
++
++    invoke-virtual {p0, v1}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
++
++    move-result-object v2
++
++    invoke-static {v2}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
++    add-int/lit8 v1, v1, 0x1
++
++    goto :loop
++
++    :done
++    return-void
++.end method
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
+index 3470a227..d2444b32 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
+@@ -568,6 +568,54 @@
+     return-void
+ .end method
+ 
++.method public final addMonetColorPreference(Landroidx/preference/PreferenceGroup;)V
++    .locals 4
++
++    new-instance v0, Landroidx/preference/CheckBoxPreference;
++
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v1
++
++    invoke-direct {v0, v1}, Landroidx/preference/CheckBoxPreference;-><init>(Landroid/content/Context;)V
++
++    const-string v1, "pref_monet_color_key"
++
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setKey(Ljava/lang/String;)V
++
++    const-string v2, "Dynamic colors (Monet)"
++
++    invoke-virtual {v0, v2}, Landroidx/preference/Preference;->setTitle(Ljava/lang/CharSequence;)V
++
++    const-string v2, "Use system Material You accent palette"
++
++    invoke-virtual {v0, v2}, Landroidx/preference/Preference;->setSummary(Ljava/lang/CharSequence;)V
++
++    const/4 v2, 0x0
++
++    invoke-virtual {v0, v2}, Landroidx/preference/Preference;->setPersistent(Z)V
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object v2
++
++    const-string v1, "pref_monet_color_key"
++
++    const/4 v3, 0x0
++
++    invoke-virtual {v2, v1, v3}, LV9/a;->g(Ljava/lang/String;Z)Z
++
++    move-result v2
++
++    invoke-virtual {v0, v2}, Landroidx/preference/TwoStatePreference;->setChecked(Z)V
++
++    invoke-virtual {v0, p0}, Landroidx/preference/Preference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
++
++    invoke-virtual {p1, v0}, Landroidx/preference/PreferenceGroup;->addPreference(Landroidx/preference/Preference;)Z
++
++    return-void
++.end method
++
+ .method public final onPause()V
+     .locals 2
+ 
+@@ -668,6 +716,43 @@
+     return v4
+ 
+     :cond_1
++    const-string v7, "pref_monet_color_key"
++
++    invoke-virtual {v7, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-eqz v7, :cond_monet_done
++
++    move-object v7, p2
++
++    check-cast v7, Ljava/lang/Boolean;
++
++    invoke-virtual {v7}, Ljava/lang/Boolean;->booleanValue()Z
++
++    move-result v7
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, LV9/a;->f()LV9/a;
++
++    const-string v3, "pref_monet_color_key"
++
++    invoke-virtual {v0, v3, v7}, LV9/a;->m(Ljava/lang/String;Z)LV9/a;
++
++    invoke-virtual {v0}, LV9/a;->b()V
++
++    invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getListView()Landroidx/recyclerview/widget/RecyclerView;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
++    return v4
++
++    :cond_monet_done
+     invoke-virtual {v2}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+ 
+     const/4 v3, 0x0
+@@ -1548,6 +1633,8 @@
+     invoke-virtual {p0, v0, v2, v3, v1}, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->yc(Landroidx/preference/PreferenceCategory;Ljava/lang/String;II)V
+ 
+     :cond_5
++    invoke-virtual {p0, v0}, Lcom/android/camera/fragment/settings/CameraCommonPreferenceFragment;->addMonetColorPreference(Landroidx/preference/PreferenceGroup;)V
++
+     const-string v2, "custom_shutter_sound_key"
+ 
+     const v3, 0x7f140dcd
+diff --git a/smali_classes2/com/android/camera/ui/ToggleSwitch.smali b/smali_classes2/com/android/camera/ui/ToggleSwitch.smali
+index 8cf930bb..130598e5 100644
+--- a/smali_classes2/com/android/camera/ui/ToggleSwitch.smali
++++ b/smali_classes2/com/android/camera/ui/ToggleSwitch.smali
+@@ -942,8 +942,16 @@
+ 
+     move-result v1
+ 
++    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
++
++    move-result-object v3
++
+     iget v2, p0, Lcom/android/camera/ui/ToggleSwitch;->d:I
+ 
++    invoke-static {v3, v2}, Lcom/android/camera/data/data/s;->getSwitchColor(Landroid/content/Context;I)I
++
++    move-result v2
++
+     iget v3, p0, Lcom/android/camera/ui/ToggleSwitch;->b:I
+ 
+     iget v4, p0, Lcom/android/camera/ui/ToggleSwitch;->a:I
+diff --git a/smali_classes6/Mi/b.smali b/smali_classes6/Mi/b.smali
+index cd167a23..2b740453 100644
+--- a/smali_classes6/Mi/b.smali
++++ b/smali_classes6/Mi/b.smali
+@@ -53,6 +53,8 @@
+ 
+ .field public d:I
+ 
++.field public origBarColor:I
++
+ .field public e:I
+ 
+ .field public f:I
+@@ -775,6 +777,16 @@
+ 
+     move-result p1
+ 
++    iput p1, p0, LMi/b;->origBarColor:I
++
++    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
++
++    move-result-object v2
++
++    invoke-static {v2, p1}, Lcom/android/camera/data/data/s;->getSwitchColor(Landroid/content/Context;I)I
++
++    move-result p1
++
+     iput p1, p0, LMi/b;->d:I
+ 
+     invoke-virtual {v0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+@@ -916,6 +928,10 @@
+ 
+     if-eqz v2, :cond_1
+ 
++    invoke-virtual {p2}, Landroid/graphics/drawable/Drawable;->mutate()Landroid/graphics/drawable/Drawable;
++
++    move-result-object p2
++
+     iget p1, p0, LMi/b;->d:I
+ 
+     invoke-virtual {p2, p1}, Landroid/graphics/drawable/Drawable;->setTint(I)V
+@@ -1044,6 +1060,39 @@
+ 
+     iget-object v1, p0, LMi/b;->v:Lmiuix/smooth/SmoothContainerDrawable2;
+ 
++    if-eqz v1, :cond_1
++
++    iget-object v2, p0, LMi/b;->y:Landroid/widget/CompoundButton;
++
++    invoke-virtual {v2}, Landroid/view/View;->getContext()Landroid/content/Context;
++
++    move-result-object v2
++
++    iget v3, p0, LMi/b;->origBarColor:I
++
++    invoke-static {v2, v3}, Lcom/android/camera/data/data/s;->getSwitchColor(Landroid/content/Context;I)I
++
++    move-result v2
++
++    iget v3, p0, LMi/b;->d:I
++
++    if-eq v2, v3, :draw_monet_bar
++
++    iput v2, p0, LMi/b;->d:I
++
++    invoke-virtual {v1}, Lmiuix/smooth/SmoothContainerDrawable2;->a()Landroid/graphics/drawable/Drawable;
++
++    move-result-object v3
++
++    if-eqz v3, :draw_monet_bar
++
++    invoke-virtual {v3}, Landroid/graphics/drawable/Drawable;->mutate()Landroid/graphics/drawable/Drawable;
++
++    move-result-object v3
++
++    invoke-virtual {v3, v2}, Landroid/graphics/drawable/Drawable;->setTint(I)V
++
++    :draw_monet_bar
+     invoke-virtual {v1, v0}, Lmiuix/smooth/SmoothContainerDrawable2;->setAlpha(I)V
+ 
+     iget-object v0, p0, LMi/b;->v:Lmiuix/smooth/SmoothContainerDrawable2;
+-- 
+2.43.0
+
