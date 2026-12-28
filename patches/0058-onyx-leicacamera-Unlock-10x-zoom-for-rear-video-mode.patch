@@ -1,0 +1,485 @@
+From 9b076c17e99ee896cd9f2a7ec7dce4f00e49790b Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Mon, 28 Dec 2026 00:53:27 +0000
+Subject: [PATCH 58/60] onyx-leicacamera: Unlock 10x zoom for rear video modes
+
+Lift the 6.0x fallback video zoom cap to 10.0x for rear cameras in
+X5/f, Y5/{J,s,z,l}, and B3/D0, matching Onyx HAL satZoomRatioRange
+[0.6, 10.0], while preserving slow-motion [1.0, 3.0] and front camera
+limits unchanged.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/B3/D0.smali |   7 +-
+ smali/X5/f.smali  | 190 ++++++++++++++++++++++++++++++++++++++++------
+ smali/Y5/J.smali  |  30 ++------
+ smali/Y5/l.smali  |   8 +-
+ smali/Y5/s.smali  |  16 ++--
+ smali/Y5/z.smali  |  16 +---
+ 6 files changed, 182 insertions(+), 85 deletions(-)
+
+diff --git a/smali/B3/D0.smali b/smali/B3/D0.smali
+index 94878766..306cfcb0 100644
+--- a/smali/B3/D0.smali
++++ b/smali/B3/D0.smali
+@@ -19935,16 +19935,11 @@
+     goto :goto_0
+ 
+     :cond_6
+-    invoke-virtual {v8}, La6/c;->y()F
++    invoke-static {v3, v8}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result v8
+ 
+     :goto_0
+-    const/high16 v10, 0x40c00000    # 6.0f
+-
+-    invoke-static {v8, v10}, Ljava/lang/Math;->min(FF)F
+-
+-    move-result v8
+ 
+     cmpg-float v10, v5, v2
+ 
+diff --git a/smali/X5/f.smali b/smali/X5/f.smali
+index 0b889f8a..56af0956 100644
+--- a/smali/X5/f.smali
++++ b/smali/X5/f.smali
+@@ -115,7 +115,7 @@
+     return-void
+ .end method
+ 
+-.method public static B4(ILa6/c;)F
++.method public static onyxOrigB4(ILa6/c;)F
+     .locals 6
+ 
+     sget-boolean v0, Lv7/b;->i:Z
+@@ -308,7 +308,7 @@
+     return-void
+ .end method
+ 
+-.method public static N4(ILa6/c;)F
++.method public static onyxOrigN4(ILa6/c;)F
+     .locals 1
+ 
+     invoke-static {p0, p1}, La6/d;->k0(ILa6/c;)F
+@@ -421,13 +421,7 @@
+     :goto_2
+     if-eqz v1, :cond_4
+ 
+-    const/high16 v1, 0x40c00000    # 6.0f
+-
+-    invoke-static {p1}, La6/d;->x(La6/c;)F
+-
+-    move-result p1
+-
+-    invoke-static {v1, p1}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, p1}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p1
+ 
+@@ -475,7 +469,7 @@
+ 
+     move-result v1
+ 
+-    invoke-static {v1, p1}, LX5/f;->N4(ILa6/c;)F
++    invoke-static {p0, v1, p1}, LX5/f;->onyxN4WithMode(IILa6/c;)F
+ 
+     move-result v1
+ 
+@@ -1278,14 +1272,18 @@
+ 
+     if-eqz p3, :cond_a
+ 
++    invoke-static {p1, p0}, LX5/f;->onyxMax6Or10(ILa6/c;)F
++
++    move-result v1
++
+     goto :goto_5
+ 
+     :cond_a
+     invoke-static {p1}, Lcom/android/camera/data/data/k;->h(I)I
+ 
+-    move-result p1
++    move-result v0
+ 
+-    invoke-static {p1, p0}, LX5/f;->N4(ILa6/c;)F
++    invoke-static {p1, v0, p0}, LX5/f;->onyxN4WithMode(IILa6/c;)F
+ 
+     move-result v1
+ 
+@@ -1313,7 +1311,7 @@
+     return-object p0
+ .end method
+ 
+-.method public static b4(ILa6/c;)F
++.method public static onyxOrigb4(ILa6/c;)F
+     .locals 3
+ 
+     sget-boolean v0, Lv7/b;->i:Z
+@@ -1712,7 +1710,7 @@
+     return v0
+ .end method
+ 
+-.method public static j0(ILa6/c;)F
++.method public static onyxOrigj0(ILa6/c;)F
+     .locals 2
+ 
+     sget-boolean v0, Lv7/b;->i:Z
+@@ -4013,13 +4011,7 @@
+     :goto_1
+     if-nez v2, :cond_8
+ 
+-    invoke-static {v1}, La6/d;->x(La6/c;)F
+-
+-    move-result p0
+-
+-    const/high16 v0, 0x40c00000    # 6.0f
+-
+-    invoke-static {v0, p0}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v1}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p0
+ 
+@@ -4331,11 +4323,9 @@
+ 
+     move-result-object v2
+ 
+-    invoke-static {v1}, La6/d;->x(La6/c;)F
+-
+-    move-result v4
++    iget v3, p0, LX5/f;->c:I
+ 
+-    invoke-static {v3, v4}, Ljava/lang/Math;->min(FF)F
++    invoke-static {v3, v1}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result v3
+ 
+@@ -8297,3 +8287,153 @@
+     :cond_done
+     return p3
+ .end method
++
++.method public static onyxVideoZoom(FILa6/c;)F
++    .locals 2
++
++    const/16 v0, 0xac
++
++    if-eq p1, v0, :stock
++
++    if-eqz p2, :stock
++
++    iget-object v0, p2, La6/c;->d:Landroid/hardware/camera2/CameraCharacteristics;
++
++    if-eqz v0, :stock
++
++    sget-object v1, Landroid/hardware/camera2/CameraCharacteristics;->LENS_FACING:Landroid/hardware/camera2/CameraCharacteristics$Key;
++
++    invoke-virtual {v0, v1}, Landroid/hardware/camera2/CameraCharacteristics;->get(Landroid/hardware/camera2/CameraCharacteristics$Key;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Ljava/lang/Integer;
++
++    if-eqz v0, :stock
++
++    invoke-virtual {v0}, Ljava/lang/Integer;->intValue()I
++
++    move-result v0
++
++    const/4 v1, 0x1
++
++    if-ne v0, v1, :stock
++
++    const/high16 v0, 0x41200000    # 10.0f
++
++    invoke-static {p2}, La6/d;->x(La6/c;)F
++
++    move-result v1
++
++    invoke-static {v0, v1}, Ljava/lang/Math;->min(FF)F
++
++    move-result v0
++
++    invoke-static {p0, v0}, Ljava/lang/Math;->max(FF)F
++
++    move-result p0
++
++    :stock
++    return p0
++.end method
++
++.method public static onyxMax6Or10(ILa6/c;)F
++    .locals 2
++
++    const/high16 v0, 0x40c00000    # 6.0f
++
++    invoke-static {p1}, La6/d;->x(La6/c;)F
++
++    move-result v1
++
++    invoke-static {v0, v1}, Ljava/lang/Math;->min(FF)F
++
++    move-result v0
++
++    invoke-static {v0, p0, p1}, LX5/f;->onyxVideoZoom(FILa6/c;)F
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public static onyxN4WithMode(IILa6/c;)F
++    .locals 2
++
++    invoke-static {p1, p2}, La6/d;->k0(ILa6/c;)F
++
++    move-result v0
++
++    const/4 v1, 0x0
++
++    cmpl-float v1, v0, v1
++
++    if-lez v1, :fallback
++
++    return v0
++
++    :fallback
++    invoke-static {p1, p2}, LX5/f;->onyxOrigN4(ILa6/c;)F
++
++    move-result v0
++
++    invoke-static {v0, p0, p2}, LX5/f;->onyxVideoZoom(FILa6/c;)F
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public static N4(ILa6/c;)F
++    .locals 1
++
++    const/4 v0, 0x0
++
++    invoke-static {v0, p0, p1}, LX5/f;->onyxN4WithMode(IILa6/c;)F
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public static B4(ILa6/c;)F
++    .locals 1
++
++    invoke-static {p0, p1}, LX5/f;->onyxOrigB4(ILa6/c;)F
++
++    move-result v0
++
++    invoke-static {v0, p0, p1}, LX5/f;->onyxVideoZoom(FILa6/c;)F
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public static b4(ILa6/c;)F
++    .locals 1
++
++    invoke-static {p0, p1}, LX5/f;->onyxOrigb4(ILa6/c;)F
++
++    move-result v0
++
++    invoke-static {v0, p0, p1}, LX5/f;->onyxVideoZoom(FILa6/c;)F
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public static j0(ILa6/c;)F
++    .locals 1
++
++    invoke-static {p0, p1}, LX5/f;->onyxOrigj0(ILa6/c;)F
++
++    move-result v0
++
++    invoke-static {v0, p0, p1}, LX5/f;->onyxVideoZoom(FILa6/c;)F
++
++    move-result v0
++
++    return v0
++.end method
+diff --git a/smali/Y5/J.smali b/smali/Y5/J.smali
+index 61b93d42..76bb4188 100644
+--- a/smali/Y5/J.smali
++++ b/smali/Y5/J.smali
+@@ -213,7 +213,7 @@
+ .end method
+ 
+ .method public V4()Landroid/util/Range;
+-    .locals 9
++    .locals 10
+     .annotation system Ldalvik/annotation/Signature;
+         value = {
+             "()",
+@@ -294,11 +294,9 @@
+ 
+     if-eqz v3, :cond_1
+ 
+-    invoke-static {v2}, La6/d;->x(La6/c;)F
+-
+-    move-result p0
++    iget p0, p0, LX5/f;->c:I
+ 
+-    invoke-static {v4, p0}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v2}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p0
+ 
+@@ -319,6 +317,8 @@
+     :cond_1
+     iget p0, p0, LX5/f;->c:I
+ 
++    move v9, p0
++
+     invoke-static {p0}, Lcom/android/camera/data/data/A;->F(I)Z
+ 
+     move-result v3
+@@ -410,11 +410,7 @@
+ 
+     move-result-object v6
+ 
+-    invoke-virtual {v2}, La6/c;->y()F
+-
+-    move-result v7
+-
+-    invoke-static {v4, v7}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v2}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result v7
+ 
+@@ -461,11 +457,7 @@
+ 
+     move-result-object p0
+ 
+-    invoke-static {v2}, La6/d;->x(La6/c;)F
+-
+-    move-result v2
+-
+-    invoke-static {v4, v2}, Ljava/lang/Math;->min(FF)F
++    invoke-static {v9, v2}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result v2
+ 
+@@ -1352,13 +1344,7 @@
+ 
+     move-result-object v2
+ 
+-    const/high16 v4, 0x40c00000    # 6.0f
+-
+-    invoke-static {v1}, La6/d;->x(La6/c;)F
+-
+-    move-result v1
+-
+-    invoke-static {v4, v1}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v1}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result v1
+ 
+diff --git a/smali/Y5/l.smali b/smali/Y5/l.smali
+index 42d909f7..a137c197 100644
+--- a/smali/Y5/l.smali
++++ b/smali/Y5/l.smali
+@@ -137,13 +137,7 @@
+     goto :goto_1
+ 
+     :cond_3
+-    const/high16 p0, 0x40c00000    # 6.0f
+-
+-    invoke-static {v0}, La6/d;->x(La6/c;)F
+-
+-    move-result v0
+-
+-    invoke-static {p0, v0}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v0}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p0
+ 
+diff --git a/smali/Y5/s.smali b/smali/Y5/s.smali
+index 429786e6..8b512e79 100644
+--- a/smali/Y5/s.smali
++++ b/smali/Y5/s.smali
+@@ -62,11 +62,9 @@
+ 
+     if-eqz v2, :cond_0
+ 
+-    invoke-static {v1}, La6/d;->x(La6/c;)F
+-
+-    move-result p0
++    iget p0, p0, LX5/f;->c:I
+ 
+-    invoke-static {v3, p0}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v1}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p0
+ 
+@@ -452,6 +450,8 @@
+     goto :goto_0
+ 
+     :cond_2
++    move v0, p0
++
+     invoke-virtual {v2}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
+ 
+     move-result-object p0
+@@ -466,13 +466,7 @@
+ 
+     move-result-object p0
+ 
+-    invoke-static {p0}, La6/d;->x(La6/c;)F
+-
+-    move-result p0
+-
+-    const/high16 v0, 0x40c00000    # 6.0f
+-
+-    invoke-static {v0, p0}, Ljava/lang/Math;->min(FF)F
++    invoke-static {v0, p0}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p0
+ 
+diff --git a/smali/Y5/z.smali b/smali/Y5/z.smali
+index 7864be61..84fb7e91 100644
+--- a/smali/Y5/z.smali
++++ b/smali/Y5/z.smali
+@@ -190,13 +190,7 @@
+     goto :goto_0
+ 
+     :cond_3
+-    const/high16 p0, 0x40c00000    # 6.0f
+-
+-    invoke-static {v1}, La6/d;->x(La6/c;)F
+-
+-    move-result v0
+-
+-    invoke-static {p0, v0}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v1}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p0
+ 
+@@ -494,13 +488,7 @@
+     goto :goto_0
+ 
+     :cond_3
+-    const/high16 p0, 0x40c00000    # 6.0f
+-
+-    invoke-static {v1}, La6/d;->x(La6/c;)F
+-
+-    move-result v0
+-
+-    invoke-static {p0, v0}, Ljava/lang/Math;->min(FF)F
++    invoke-static {p0, v1}, LX5/f;->onyxMax6Or10(ILa6/c;)F
+ 
+     move-result p0
+ 
+-- 
+2.43.0
+
