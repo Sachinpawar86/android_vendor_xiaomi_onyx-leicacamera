@@ -1,0 +1,393 @@
+From 70cffafffed66c43a5c1876a5de2d61b671b1894 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Mon, 28 Dec 2026 03:25:42 +0000
+Subject: [PATCH 63/63] onyx-leicacamera: Fix Monet switch refresh across tabs,
+ title case, and Chinese strings
+
+- Refresh the full window DecorView on pref_monet_color_key changes and refresh
+  RecyclerView/RecycledViewPool plus SlidingButton/SlidingSwitch/SlidingSwitchCompat
+  on tab selection (setMenuVisibility/setUserVisibleHint), resume, window re-attach,
+  and recycled setChecked binds so Monet accent colors apply consistently across
+  Additional function, Experimental features, and all other settings tabs.
+- Capitalize pb_setting_title to "Additional function".
+- Translate the remaining Chinese strings in Experimental features (gi8, gih, gn4, gn7)
+  into English.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ res/values/strings.xml                        | 10 ++--
+ smali/com/android/camera/data/data/s.smali    | 17 ++++++
+ .../CameraCommonPreferenceFragment.smali      | 19 ++++++
+ .../settings/CameraPreferenceFragment.smali   | 59 +++++++++++++++++++
+ smali_classes6/Mi/b.smali                     | 27 +++++++++
+ .../slidingwidget/widget/SlidingButton.smali  | 26 +++++++-
+ .../slidingwidget/widget/SlidingSwitch.smali  | 26 +++++++-
+ .../widget/SlidingSwitchCompat.smali          | 26 +++++++-
+ 8 files changed, 202 insertions(+), 8 deletions(-)
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 3d348a75..34365e38 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -2335,7 +2335,7 @@ DE]\u0016\u0005K\u0014"</string>
+     <string name="gi5">Tilt-shift</string>
+     <string name="gi6">Camera UI color</string>
+     <string name="gi7">Document scanner</string>
+-    <string name="gi8">延长触摸对焦超时时间</string>
++    <string name="gi8">Extend touch focus timeout</string>
+     <string name="gi9">Eye tracking focus</string>
+     <string name="gi_">When you take photos or shoot videos with moving subjects, this feature detects people, cats, and dogs, and keeps them in focus automatically. Additionally, you can also double tap any subject to track motion.</string>
+     <string name="gia">Turn on</string>
+@@ -2345,7 +2345,7 @@ DE]\u0016\u0005K\u0014"</string>
+     <string name="gie">Duration (mins)</string>
+     <string name="gif">Frame rate</string>
+     <string name="gig">Resolution</string>
+-    <string name="gih">开启视频平滑变焦功能</string>
++    <string name="gih">Turn on smooth video zoom</string>
+     <string name="gii">Show face frame in Video mode</string>
+     <string name="gij">Allow tagging videos</string>
+     <string name="gik">Tap \"Tag\" while shooting a video to be able to go back to tagged moments during playback</string>
+@@ -2516,10 +2516,10 @@ DE]\u0016\u0005K\u0014"</string>
+     <string name="gn1">Dimensional immersive audio</string>
+     <string name="gn2">Microphone is blocked</string>
+     <string name="gn3">Frontal sound</string>
+-    <string name="gn4">录像中定时拍照</string>
++    <string name="gn4">Timed photo capture during video</string>
+     <string name="gn5">Turn on to be able to shoot one video with multiple devices</string>
+     <string name="gn6">Dual phone recording</string>
+-    <string name="gn7">录像中拍照 DUMP NDD</string>
++    <string name="gn7">Photo capture DUMP NDD during video</string>
+     <string name="gn8">h264</string>
+     <string name="gn9">h265</string>
+     <string name="gn_">H.264</string>
+@@ -3216,7 +3216,7 @@ EV"</string>
+     <string name="author_pb_hasu">hasselblad</string>
+     <string name="author_pb_information1">This camera was modified by 小陳同學</string>
+     <string name="author_pb_information2">Need to consult and provide feedback in Q group: 709433042</string>
+-    <string name="pb_setting_title">additional function</string>
++    <string name="pb_setting_title">Additional function</string>
+     <string name="pb_title_leica">Leica Classic Algorithm</string>
+     <string name="pb_summary_leica">"Turn on for the new algorithm, reducing the degradation of photo quality.
+ Turn off for the old algorithm, highlighting the differences between Leica Classic and Leica Vivid."</string>
+diff --git a/smali/com/android/camera/data/data/s.smali b/smali/com/android/camera/data/data/s.smali
+index 1e411dd5..3ae84df9 100644
+--- a/smali/com/android/camera/data/data/s.smali
++++ b/smali/com/android/camera/data/data/s.smali
+@@ -4218,6 +4218,23 @@
+     :do_ref
+     invoke-virtual {p0}, Landroid/view/View;->invalidate()V
+ 
++    instance-of v0, p0, Landroidx/recyclerview/widget/RecyclerView;
++
++    if-eqz v0, :not_rv
++
++    move-object v0, p0
++
++    check-cast v0, Landroidx/recyclerview/widget/RecyclerView;
++
++    invoke-virtual {v0}, Landroidx/recyclerview/widget/RecyclerView;->getRecycledViewPool()Landroidx/recyclerview/widget/RecyclerView$RecycledViewPool;
++
++    move-result-object v0
++
++    if-eqz v0, :not_rv
++
++    invoke-virtual {v0}, Landroidx/recyclerview/widget/RecyclerView$RecycledViewPool;->clear()V
++
++    :not_rv
+     instance-of v0, p0, Landroid/view/ViewGroup;
+ 
+     if-eqz v0, :done
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
+index d2444b32..8e31cda7 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
+@@ -744,6 +744,25 @@
+ 
+     invoke-virtual {v0}, LV9/a;->b()V
+ 
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v0
++
++    if-eqz v0, :monet_lv
++
++    invoke-virtual {v0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
++
++    move-result-object v0
++
++    if-eqz v0, :monet_lv
++
++    invoke-virtual {v0}, Landroid/view/Window;->getDecorView()Landroid/view/View;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
++    :monet_lv
+     invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getListView()Landroidx/recyclerview/widget/RecyclerView;
+ 
+     move-result-object v0
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraPreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraPreferenceFragment.smali
+index 8c8c633e..fa7e6080 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraPreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraPreferenceFragment.smali
+@@ -691,6 +691,65 @@
+ 
+     invoke-virtual {p0, v0}, Lmiuix/preference/PreferenceFragment;->ta(Ljava/lang/String;)V
+ 
++    :cond_0
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getView()Landroid/view/View;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_1
++
++    invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getListView()Landroidx/recyclerview/widget/RecyclerView;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
++    :cond_1
++    return-void
++.end method
++
++.method public setMenuVisibility(Z)V
++    .locals 1
++
++    invoke-super {p0, p1}, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->setMenuVisibility(Z)V
++
++    if-eqz p1, :cond_0
++
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getView()Landroid/view/View;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_0
++
++    invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getListView()Landroidx/recyclerview/widget/RecyclerView;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
++    :cond_0
++    return-void
++.end method
++
++.method public setUserVisibleHint(Z)V
++    .locals 1
++
++    invoke-super {p0, p1}, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->setUserVisibleHint(Z)V
++
++    if-eqz p1, :cond_0
++
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getView()Landroid/view/View;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_0
++
++    invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getListView()Landroidx/recyclerview/widget/RecyclerView;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
+     :cond_0
+     return-void
+ .end method
+diff --git a/smali_classes6/Mi/b.smali b/smali_classes6/Mi/b.smali
+index 2b740453..dd92c1ce 100644
+--- a/smali_classes6/Mi/b.smali
++++ b/smali_classes6/Mi/b.smali
+@@ -1994,6 +1994,33 @@
+     return-void
+ .end method
+ 
++.method public final m()V
++    .locals 3
++
++    iget-object v0, p0, LMi/b;->y:Landroid/widget/CompoundButton;
++
++    if-eqz v0, :cond_0
++
++    invoke-virtual {v0}, Landroid/view/View;->getContext()Landroid/content/Context;
++
++    move-result-object v1
++
++    iget v2, p0, LMi/b;->origBarColor:I
++
++    invoke-static {v1, v2}, Lcom/android/camera/data/data/s;->getSwitchColor(Landroid/content/Context;I)I
++
++    move-result v1
++
++    iget v2, p0, LMi/b;->d:I
++
++    if-eq v1, v2, :cond_0
++
++    invoke-virtual {v0}, Landroid/view/View;->invalidate()V
++
++    :cond_0
++    return-void
++.end method
++
+ .method public final k()V
+     .locals 1
+ 
+diff --git a/smali_classes6/miuix/slidingwidget/widget/SlidingButton.smali b/smali_classes6/miuix/slidingwidget/widget/SlidingButton.smali
+index 8d742ec9..1f028a3b 100644
+--- a/smali_classes6/miuix/slidingwidget/widget/SlidingButton.smali
++++ b/smali_classes6/miuix/slidingwidget/widget/SlidingButton.smali
+@@ -100,6 +100,21 @@
+     return-void
+ .end method
+ 
++.method public final onAttachedToWindow()V
++    .locals 0
++
++    invoke-super {p0}, Landroidx/appcompat/widget/AppCompatCheckBox;->onAttachedToWindow()V
++
++    iget-object p0, p0, Lmiuix/slidingwidget/widget/SlidingButton;->a:LMi/b;
++
++    if-eqz p0, :cond_0
++
++    invoke-virtual {p0}, LMi/b;->m()V
++
++    :cond_0
++    return-void
++.end method
++
+ .method public final onDraw(Landroid/graphics/Canvas;)V
+     .locals 1
+ 
+@@ -306,7 +321,7 @@
+ 
+     move-result v0
+ 
+-    if-eq v0, p1, :cond_0
++    if-eq v0, p1, :cond_monet
+ 
+     invoke-super {p0, p1}, Landroid/widget/CompoundButton;->setChecked(Z)V
+ 
+@@ -320,6 +335,15 @@
+ 
+     invoke-virtual {p0, p1}, LMi/b;->i(Z)V
+ 
++    goto :cond_0
++
++    :cond_monet
++    iget-object p0, p0, Lmiuix/slidingwidget/widget/SlidingButton;->a:LMi/b;
++
++    if-eqz p0, :cond_0
++
++    invoke-virtual {p0}, LMi/b;->m()V
++
+     :cond_0
+     return-void
+ .end method
+diff --git a/smali_classes6/miuix/slidingwidget/widget/SlidingSwitch.smali b/smali_classes6/miuix/slidingwidget/widget/SlidingSwitch.smali
+index 3a1e9c47..b9c51b3b 100644
+--- a/smali_classes6/miuix/slidingwidget/widget/SlidingSwitch.smali
++++ b/smali_classes6/miuix/slidingwidget/widget/SlidingSwitch.smali
+@@ -100,6 +100,21 @@
+     return-void
+ .end method
+ 
++.method public final onAttachedToWindow()V
++    .locals 0
++
++    invoke-super {p0}, Landroid/widget/Switch;->onAttachedToWindow()V
++
++    iget-object p0, p0, Lmiuix/slidingwidget/widget/SlidingSwitch;->a:LMi/b;
++
++    if-eqz p0, :cond_0
++
++    invoke-virtual {p0}, LMi/b;->m()V
++
++    :cond_0
++    return-void
++.end method
++
+ .method public final onDraw(Landroid/graphics/Canvas;)V
+     .locals 1
+ 
+@@ -306,7 +321,7 @@
+ 
+     move-result v0
+ 
+-    if-eq v0, p1, :cond_0
++    if-eq v0, p1, :cond_monet
+ 
+     invoke-super {p0, p1}, Landroid/widget/Switch;->setChecked(Z)V
+ 
+@@ -320,6 +335,15 @@
+ 
+     invoke-virtual {p0, p1}, LMi/b;->i(Z)V
+ 
++    goto :cond_0
++
++    :cond_monet
++    iget-object p0, p0, Lmiuix/slidingwidget/widget/SlidingSwitch;->a:LMi/b;
++
++    if-eqz p0, :cond_0
++
++    invoke-virtual {p0}, LMi/b;->m()V
++
+     :cond_0
+     return-void
+ .end method
+diff --git a/smali_classes6/miuix/slidingwidget/widget/SlidingSwitchCompat.smali b/smali_classes6/miuix/slidingwidget/widget/SlidingSwitchCompat.smali
+index ed21170b..8290b997 100644
+--- a/smali_classes6/miuix/slidingwidget/widget/SlidingSwitchCompat.smali
++++ b/smali_classes6/miuix/slidingwidget/widget/SlidingSwitchCompat.smali
+@@ -100,6 +100,21 @@
+     return-void
+ .end method
+ 
++.method public final onAttachedToWindow()V
++    .locals 0
++
++    invoke-super {p0}, Landroidx/appcompat/widget/SwitchCompat;->onAttachedToWindow()V
++
++    iget-object p0, p0, Lmiuix/slidingwidget/widget/SlidingSwitchCompat;->a:LMi/b;
++
++    if-eqz p0, :cond_0
++
++    invoke-virtual {p0}, LMi/b;->m()V
++
++    :cond_0
++    return-void
++.end method
++
+ .method public final onDraw(Landroid/graphics/Canvas;)V
+     .locals 1
+ 
+@@ -306,7 +321,7 @@
+ 
+     move-result v0
+ 
+-    if-eq v0, p1, :cond_0
++    if-eq v0, p1, :cond_monet
+ 
+     invoke-super {p0, p1}, Landroidx/appcompat/widget/SwitchCompat;->setChecked(Z)V
+ 
+@@ -320,6 +335,15 @@
+ 
+     invoke-virtual {p0, p1}, LMi/b;->i(Z)V
+ 
++    goto :cond_0
++
++    :cond_monet
++    iget-object p0, p0, Lmiuix/slidingwidget/widget/SlidingSwitchCompat;->a:LMi/b;
++
++    if-eqz p0, :cond_0
++
++    invoke-virtual {p0}, LMi/b;->m()V
++
+     :cond_0
+     return-void
+ .end method
+-- 
+2.43.0
+
