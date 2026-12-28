@@ -1,0 +1,29 @@
+From 77ff4df330f67a1b16f43773f5ee09bd3caa510c Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Mon, 28 Dec 2026 02:57:24 +0000
+Subject: [PATCH 62/63] onyx-leicacamera: Expose mCurrentZoomRange to fix Pro
+ zoom slider crash
+
+StopPointScaleZoomSliderDrawAdapter.mCurrentZoomRange was declared protected, while ProPhotoZoom.keepSlider() in com.android.camera.compat reads it directly when FragmentZoomPanel handles camera reopen resets across physical lens transitions, throwing java.lang.IllegalAccessError and crashing Pro mode when dragging the zoom slider. Change mCurrentZoomRange visibility to public.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali b/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali
+index b45b57bb..45ee9c37 100644
+--- a/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali
++++ b/smali_classes2/com/android/camera2/compat/theme/custom/mm/adapter/StopPointScaleZoomSliderDrawAdapter.smali
+@@ -59,7 +59,7 @@
+ 
+ .field protected mCurrentValue:Ljava/lang/String;
+ 
+-.field protected mCurrentZoomRange:Landroid/util/Range;
++.field public mCurrentZoomRange:Landroid/util/Range;
+     .annotation system Ldalvik/annotation/Signature;
+         value = {
+             "Landroid/util/Range<",
+-- 
+2.43.0
+
