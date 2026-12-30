@@ -1,0 +1,163 @@
+From f7a7fdcf4c26ce7f4491dba9c5b2e86cb9a22f83 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Wed, 30 Dec 2026 14:52:57 +0000
+Subject: [PATCH 71/71] onyx-leicacamera: Remove unused Xiaomi permissions and
+ exported components
+
+Strip unused Wi-Fi/Bluetooth/continuity/injection/ad permissions and unreferenced Xiaomi interconnect receivers, services, activities, and providers (AgentCamera, CameraAgentProvider, ContinuityListenerService, RemoteControlService, VideoCastService, CameraSettingsSearchProvider, CameraDumpLogProvider, ResetPreferenceBroadcastReceiver) from AndroidManifest.xml.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ AndroidManifest.xml | 69 ---------------------------------------------
+ 1 file changed, 69 deletions(-)
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 3b3d9dfd..fda4fdd6 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -24,7 +24,6 @@
+     <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS"/>
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+     <uses-permission android:name="android.permission.INTERNET"/>
+     <uses-permission android:name="android.permission.VIBRATE"/>
+     <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+@@ -51,23 +50,14 @@
+     <uses-permission android:name="miui.permission.BUGREPORT"/>
+     <uses-permission android:name="miui.permission.DUMP_CACHED_LOG"/>
+     <uses-permission android:name="android.permission.CONTROL_DEVICE_STATE"/>
+-    <uses-permission android:name="com.xiaomi.mi_connect_service.permission.RECEIVE_ENDPOINT"/>
+     <uses-permission android:name="android.permission.BLUETOOTH"/>
+-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+-    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+     <uses-permission android:name="android.permission.INTERNET"/>
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+-    <uses-permission android:name="android.permission.INJECT_EVENTS"/>
+     <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND"/>
+-    <uses-permission android:name="com.xiaomi.permission.BIND_CONTINUITY_SERVICE_INTERNAL"/>
+-    <uses-permission android:name="com.xiaomi.permission.BIND_CONTINUITY_SERVICE"/>
+     <uses-permission android:name="android.permission.SYSTEM_CAMERA"/>
+     <uses-permission android:name="com.miui.bugreport.permission.DUMP_CACHED_LOG"/>
+     <uses-permission android:name="com.miui.maintenancemode.model.MaintenanceModeProvider.read" android:protectionLevel="normal"/>
+@@ -127,7 +117,6 @@
+     <uses-permission android:name="com.android.camera.permission.MIPUSH_RECEIVE"/>
+     <permission android:name="com.android.camera.permission.DebugProvider" android:protectionLevel="signature"/>
+     <uses-permission android:name="com.android.camera.permission.DebugProvider"/>
+-    <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
+     <permission android:name="com.android.camera.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature"/>
+     <uses-permission android:name="com.android.camera.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"/>
+     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+@@ -163,11 +152,6 @@
+                 <action android:name="miui.intent.action.PRELOAD_CAMERA"/>
+             </intent-filter>
+         </receiver>
+-        <receiver android:exported="true" android:name="com.android.camera.preferences.ResetPreferenceBroadcastReceiver" android:permission="com.android.camera.permission.RESET_PREF">
+-            <intent-filter>
+-                <action android:name="miui.intent.action.RESET_CAMERA_PREF"/>
+-            </intent-filter>
+-        </receiver>
+         <receiver android:enabled="true" android:exported="true" android:name="com.android.camera.LaunchCameraBroadcastReceiver" android:permission="com.android.camera.permission.CAMERA_LAUNCH"/>
+         <activity android:clearTaskOnLaunch="true" android:configChanges="mcc|mnc|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize" android:exported="true" android:launchMode="singleTop" android:name="com.android.camera.Camera" android:screenOrientation="portrait" android:uiOptions="splitActionBarWhenNarrow" android:visibleToInstantApps="true" android:windowSoftInputMode="stateAlwaysHidden|adjustPan">
+             <intent-filter>
+@@ -184,14 +168,6 @@
+                 <action android:name="android.media.action.STILL_IMAGE_CAMERA_SECURE"/>
+                 <category android:name="android.intent.category.DEFAULT"/>
+             </intent-filter>
+-            <intent-filter>
+-                <action android:name="com.xiaomi.camera.action.VIDEO_CAST"/>
+-                <category android:name="android.intent.category.DEFAULT"/>
+-            </intent-filter>
+-            <intent-filter>
+-                <action android:name="com.xiaomi.camera.action.CAMERA_REMOTE_CONTROL"/>
+-                <category android:name="android.intent.category.DEFAULT"/>
+-            </intent-filter>
+             <intent-filter>
+                 <action android:name="android.intent.action.VIEW"/>
+                 <action android:name="android.nfc.action.NDEF_DISCOVERED"/>
+@@ -201,13 +177,6 @@
+             </intent-filter>
+             <property android:name="miui.blurChanged" android:value="true"/>
+         </activity>
+-        <activity-alias android:exported="true" android:name="com.android.camera.AgentCamera" android:targetActivity="com.android.camera.Camera">
+-            <meta-data android:name="com.hyperos.AI_ACTION_PROPERTY" android:resource="@xml/i0z"/>
+-            <intent-filter>
+-                <action android:name="hyperos.action.AIACTION_ACTIVITY"/>
+-                <category android:name="android.intent.category.DEFAULT"/>
+-            </intent-filter>
+-        </activity-alias>
+         <activity-alias android:exported="true" android:label="@string/h1f" android:name="com.android.camera.VideoCamera" android:screenOrientation="portrait" android:targetActivity="com.android.camera.Camera">
+             <intent-filter>
+                 <action android:name="android.media.action.VIDEO_CAMERA"/>
+@@ -265,15 +234,6 @@
+                 <category android:name="android.intent.category.VOICE"/>
+             </intent-filter>
+         </activity>
+-        <meta-data android:name="com.hyperos.AI_ACTION_DESCRIPTION" android:resource="@raw/ddf"/>
+-        <provider android:authorities="com.android.camera.agentProvider" android:exported="true" android:name="com.android.camera.provider.CameraAgentProvider">
+-            <meta-data android:name="com.hyperos.AI_DYNAMIC_DDFID" android:value="true"/>
+-            <meta-data android:name="com.hyperos.AI_ACTION_PROPERTY" android:resource="@xml/i0y"/>
+-            <intent-filter>
+-                <action android:name="hyperos.action.AIACTION_PROVIDER"/>
+-                <category android:name="android.intent.category.DEFAULT"/>
+-            </intent-filter>
+-        </provider>
+         <activity android:configChanges="mcc|mnc|keyboardHidden|orientation|screenSize" android:exported="true" android:label="@string/fbj" android:name="com.android.camera.CameraPreferenceActivity" android:screenOrientation="behind" android:showWhenLocked="true" android:theme="@style/hm0">
+             <intent-filter android:priority="60">
+                 <action android:name="miui.intent.action.APP_SETTINGS"/>
+@@ -306,27 +266,6 @@
+         <activity android:configChanges="mcc|mnc|keyboardHidden|orientation|screenSize" android:name="com.xiaomi.microfilm.vlogpro.vp.VPWorkspaceActivity" android:screenOrientation="behind" android:theme="@style/hoc"/>
+         <activity android:configChanges="mcc|mnc|keyboardHidden|orientation|screenSize" android:name="com.xiaomi.milive.ui.LiveWorkspaceActivity" android:screenOrientation="behind" android:theme="@style/hc_"/>
+         <activity android:label="@string/h14" android:launchMode="singleTop" android:name="com.android.camera.WebViewActivity" android:theme="@style/hm0"/>
+-        <provider android:authorities="com.android.camera.settings.CameraSettingsSearchProvider" android:exported="true" android:grantUriPermissions="true" android:multiprocess="false" android:name="com.android.camera.settings.CameraSettingsSearchProvider">
+-            <intent-filter>
+-                <action android:name="miui.intent.action.SETTINGS_SEARCH_PROVIDER"/>
+-            </intent-filter>
+-        </provider>
+-        <service android:enabled="true" android:exported="true" android:name="com.xiaomi.camera.rcs.service.ContinuityListenerService" android:permission="com.xiaomi.permission.BIND_CONTINUITY_LISTENER_SERVICE">
+-            <intent-filter>
+-                <action android:name="com.xiaomi.continuity.action.STATIC_CONFIG_ACTION"/>
+-            </intent-filter>
+-            <meta-data android:name="static_networking_service_list" android:resource="@xml/i15"/>
+-        </service>
+-        <service android:exported="true" android:name="com.xiaomi.camera.rcs.service.RemoteControlService" android:process=":remote">
+-            <meta-data android:name="com.xiaomi.camera.rcs.ABILITY_LEVEL" android:value="4"/>
+-            <intent-filter>
+-                <action android:name="com.xiaomi.camera.REMOTE_CONTROL_SERVICE_BIND"/>
+-            </intent-filter>
+-        </service>
+-        <service android:exported="false" android:foregroundServiceType="camera" android:name="com.xiaomi.camera.videocast.VideoCastService"/>
+-        <activity android:configChanges="keyboardHidden|orientation|uiMode|screenSize" android:excludeFromRecents="true" android:label="@string/h1n" android:name="com.xiaomi.camera.videocast.DiagnoseActivity" android:showOnLockScreen="true" android:taskAffinity="com.xiaomi.camera.videocast" android:theme="@style/hlw"/>
+-        <activity android:configChanges="keyboardHidden|orientation|uiMode|screenSize" android:label="@string/h1n" android:name="com.xiaomi.camera.videocast.AuthoriseActivity" android:taskAffinity="com.xiaomi.camera.videocast" android:theme="@style/hlw"/>
+-        <activity android:configChanges="keyboardHidden|orientation|uiMode|screenSize" android:label="@string/h1n" android:name="com.xiaomi.camera.videocast.WaitingActivity" android:taskAffinity="com.xiaomi.camera.videocast" android:theme="@style/hlw"/>
+         <activity android:configChanges="mcc|mnc|keyboardHidden|orientation|screenSize" android:label="@string/flf" android:name="com.android.camera.description.DescriptionActivity" android:screenOrientation="behind" android:theme="@style/hm5"/>
+         <activity android:configChanges="mcc|mnc|keyboardHidden|orientation|screenSize" android:launchMode="singleTop" android:name="com.android.camera.fragment.presentation.MainScreenSelfieActivity" android:screenOrientation="portrait" android:taskAffinity="com.android.camera.screenselfie" android:windowSoftInputMode="stateAlwaysHidden|adjustPan"/>
+         <service android:enabled="true" android:exported="true" android:name="com.xiaomi.camera.mivi.MIVIParallelService"/>
+@@ -337,17 +276,9 @@
+             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/i11"/>
+         </provider>
+         <provider android:authorities="com.xiaomi.camera.parallelservice.provider.SpecialTypesProvider" android:exported="true" android:grantUriPermissions="true" android:name="com.xiaomi.camera.parallelservice.provider.ParallelProcessProvider" android:syncable="false"/>
+-        <provider android:authorities="com.android.camera.provider.bugreport" android:exported="true" android:name="com.android.camera.provider.CameraDumpLogProvider" android:permission="com.miui.bugreport.permission.DUMP_CACHED_LOG">
+-            <intent-filter>
+-                <action android:name="com.miui.bugreport.intent.ACTION_DUMP_CACHED_LOG"/>
+-            </intent-filter>
+-        </provider>
+         <provider android:authorities="com.android.camera.distribution" android:exported="true" android:name="com.xiaomi.camera.distribution.DistributionProvider" android:permission="com.android.camera.permission.DISTRIBUTION">
+             <meta-data android:name="com.android.camera.provider.distributor.WatermarkDistributor" android:value="xiaomi.distribution"/>
+         </provider>
+-        <service android:enabled="true" android:exported="true" android:icon="@drawable/ic_remote_camera_control_mm" android:label="@string/h1n" android:name="com.xiaomi.camera.videocast.VideoCastTileService" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+-            <meta-data android:name="com.android.device.restriction" android:value="star;mars;odin;thor"/>
+-        </service>
+         <uses-native-library android:name="libSNPE.so" android:required="false"/>
+         <uses-native-library android:name="libOpenCL.so" android:required="false"/>
+         <uses-native-library android:name="libcdsprpc.so" android:required="false"/>
+-- 
+2.43.0
+
