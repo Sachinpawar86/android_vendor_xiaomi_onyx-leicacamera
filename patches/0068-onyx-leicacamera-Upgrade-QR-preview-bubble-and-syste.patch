@@ -1,0 +1,2667 @@
+From f1324b85588a7d48cdb1654a62ab518e50aad9d9 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Wed, 30 Dec 2026 14:50:11 +0000
+Subject: [PATCH 68/71] onyx-leicacamera: Upgrade QR preview bubble and system
+ intent handlers
+
+- Expand QrCodeResultHandler to handle WIFI: (WifiNetworkSuggestion / WIFI_ADD_NETWORKS), MECARD/BEGIN:VCARD (.vcf via CameraFileProvider), BEGIN:VCALENDAR/BEGIN:VEVENT (.ics via CameraFileProvider), dpp:, tel:, sms:, smsto:, mailto:, geo:, and http(s) URLs directly, blocking unsafe internal schemes and requesting keyguard dismissal when locked.
+- Add QrCodeHint using Miuix GuidePopupWindow anchored above the viewfinder QR icon with a formatted one-line preview bubble that triggers the QR action on tap and dismisses on hidePopUpTip/tip removal.
+- Remove plaintext QR payload logcat logging from Ba/s and Ba/v.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ res/values-zh-rCN/strings.xml                 |   11 +
+ res/values/public.xml                         |   11 +
+ res/values/strings.xml                        |   11 +
+ .../com/android/camera/QrCodeHint.smali       | 1126 +++++++++++++++
+ .../android/camera/QrCodeResultHandler.smali  | 1213 ++++++++++++++++-
+ .../bottom/FragmentBottomPopupTips.smali      |   13 +
+ smali_classes5/Ba/s.smali                     |   18 -
+ smali_classes5/Ba/v.smali                     |   10 -
+ 8 files changed, 2332 insertions(+), 81 deletions(-)
+ create mode 100644 smali_classes2/com/android/camera/QrCodeHint.smali
+
+diff --git a/res/values-zh-rCN/strings.xml b/res/values-zh-rCN/strings.xml
+index f07c7048..f8fc9457 100644
+--- a/res/values-zh-rCN/strings.xml
++++ b/res/values-zh-rCN/strings.xml
+@@ -2734,4 +2734,15 @@ EV"</string>
+     <string name="pb_summary_street">"注意：此功能为不支持街拍机型设立，表现为进入街拍模式闪退。原本支持街拍的机型请保持本选项关闭。
+ 打开为兼容模式
+ 关闭为默认模式"</string>
++    <string name="qr_code_copied">已复制到剪贴板</string>
++    <string name="qr_code_wifi_prefix">Wi-Fi: %s</string>
++    <string name="qr_code_contact">联系人</string>
++    <string name="qr_code_contact_prefix">联系人: %s</string>
++    <string name="qr_code_event">日程活动</string>
++    <string name="qr_code_event_prefix">活动: %s</string>
++    <string name="qr_code_email_prefix">邮件: %s</string>
++    <string name="qr_code_phone_prefix">电话: %s</string>
++    <string name="qr_code_sms_prefix">短信: %s</string>
++    <string name="qr_code_location">位置</string>
++    <string name="qr_code_easy_connect">Wi-Fi 轻松连接</string>
+ </resources>
+diff --git a/res/values/public.xml b/res/values/public.xml
+index 183b425c..4c0aaa9a 100644
+--- a/res/values/public.xml
++++ b/res/values/public.xml
+@@ -18745,6 +18745,17 @@
+     <public type="string" name="pb_summary_filter" id="0x7f1412bf" />
+     <public type="string" name="pb_title_street" id="0x7f1412c0" />
+     <public type="string" name="pb_summary_street" id="0x7f1412c1" />
++    <public type="string" name="qr_code_copied" id="0x7f1412c2" />
++    <public type="string" name="qr_code_wifi_prefix" id="0x7f1412c3" />
++    <public type="string" name="qr_code_contact" id="0x7f1412c4" />
++    <public type="string" name="qr_code_contact_prefix" id="0x7f1412c5" />
++    <public type="string" name="qr_code_event" id="0x7f1412c6" />
++    <public type="string" name="qr_code_event_prefix" id="0x7f1412c7" />
++    <public type="string" name="qr_code_email_prefix" id="0x7f1412c8" />
++    <public type="string" name="qr_code_phone_prefix" id="0x7f1412c9" />
++    <public type="string" name="qr_code_sms_prefix" id="0x7f1412ca" />
++    <public type="string" name="qr_code_location" id="0x7f1412cb" />
++    <public type="string" name="qr_code_easy_connect" id="0x7f1412cc" />
+     <public type="style" name="h5g" id="0x7f150000" />
+     <public type="style" name="h5h" id="0x7f150001" />
+     <public type="style" name="h5i" id="0x7f150002" />
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 34365e38..f5482952 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -3235,4 +3235,15 @@ Turn off for non-Leica series filters."</string>
+     <string name="pb_summary_street">"Note: This feature is designed for devices that do not support Street Snap, which may otherwise crash when entering the mode. Devices that originally support Street Snap should keep this option disabled.
+ ON: Compatibility Mode
+ OFF: Default Mode"</string>
++    <string name="qr_code_copied">Copied to clipboard</string>
++    <string name="qr_code_wifi_prefix">Wi-Fi: %s</string>
++    <string name="qr_code_contact">Contact</string>
++    <string name="qr_code_contact_prefix">Contact: %s</string>
++    <string name="qr_code_event">Calendar event</string>
++    <string name="qr_code_event_prefix">Event: %s</string>
++    <string name="qr_code_email_prefix">Email: %s</string>
++    <string name="qr_code_phone_prefix">Phone: %s</string>
++    <string name="qr_code_sms_prefix">SMS: %s</string>
++    <string name="qr_code_location">Location</string>
++    <string name="qr_code_easy_connect">Wi-Fi Easy Connect</string>
+ </resources>
+diff --git a/smali_classes2/com/android/camera/QrCodeHint.smali b/smali_classes2/com/android/camera/QrCodeHint.smali
+new file mode 100644
+index 00000000..b5f50bbc
+--- /dev/null
++++ b/smali_classes2/com/android/camera/QrCodeHint.smali
+@@ -0,0 +1,1126 @@
++.class public final Lcom/android/camera/QrCodeHint;
++.super Ljava/lang/Object;
++
++# interfaces
++.implements Ljava/lang/Runnable;
++.implements Landroid/view/View$OnClickListener;
++
++
++# static fields
++.field private static sAnchor:Ljava/lang/ref/WeakReference;
++    .annotation system Ldalvik/annotation/Signature;
++        value = {
++            "Ljava/lang/ref/WeakReference<",
++            "Landroid/view/View;",
++            ">;"
++        }
++    .end annotation
++.end field
++
++.field private static sLastText:Ljava/lang/String;
++
++.field private static sPending:Lcom/android/camera/QrCodeHint;
++
++.field private static sPopup:Lxi/c;
++
++
++# instance fields
++.field private final mAnchor:Ljava/lang/ref/WeakReference;
++    .annotation system Ldalvik/annotation/Signature;
++        value = {
++            "Ljava/lang/ref/WeakReference<",
++            "Landroid/view/View;",
++            ">;"
++        }
++    .end annotation
++.end field
++
++.field private final mLabel:Ljava/lang/String;
++
++.field private final mMode:I
++
++.field private final mRaw:Ljava/lang/String;
++
++
++# direct methods
++.method private constructor <init>(ILandroid/view/View;Ljava/lang/String;Ljava/lang/String;)V
++    .locals 1
++
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++
++    iput p1, p0, Lcom/android/camera/QrCodeHint;->mMode:I
++
++    new-instance v0, Ljava/lang/ref/WeakReference;
++
++    invoke-direct {v0, p2}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
++
++    iput-object v0, p0, Lcom/android/camera/QrCodeHint;->mAnchor:Ljava/lang/ref/WeakReference;
++
++    iput-object p3, p0, Lcom/android/camera/QrCodeHint;->mRaw:Ljava/lang/String;
++
++    iput-object p4, p0, Lcom/android/camera/QrCodeHint;->mLabel:Ljava/lang/String;
++
++    return-void
++.end method
++
++.method public static onTipShown(Landroid/view/View;)V
++    .locals 3
++
++    if-nez p0, :chk_tag
++
++    return-void
++
++    :chk_tag
++    invoke-virtual {p0}, Landroid/view/View;->getTag()Ljava/lang/Object;
++
++    move-result-object v0
++
++    instance-of v1, v0, Lq2/a;
++
++    if-nez v1, :chk_id
++
++    return-void
++
++    :chk_id
++    check-cast v0, Lq2/a;
++
++    iget v1, v0, Lq2/a;->e:I
++
++    const/16 v2, 0x22
++
++    if-eq v1, v2, :chk_str
++
++    return-void
++
++    :chk_str
++    iget-object v0, v0, Lq2/a;->l:Ljava/lang/Object;
++
++    instance-of v1, v0, Ljava/lang/String;
++
++    if-eqz v1, :do_dismiss
++
++    check-cast v0, Ljava/lang/String;
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeHint;->show(Landroid/view/View;Ljava/lang/String;)V
++
++    return-void
++
++    :do_dismiss
++    invoke-static {}, Lcom/android/camera/QrCodeHint;->dismiss()V
++
++    return-void
++.end method
++
++.method public static show(Landroid/view/View;Ljava/lang/String;)V
++    .locals 3
++
++    if-eqz p0, :do_dismiss
++
++    if-nez p1, :format
++
++    :do_dismiss
++    invoke-static {}, Lcom/android/camera/QrCodeHint;->dismiss()V
++
++    return-void
++
++    :format
++    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
++
++    move-result-object v0
++
++    invoke-static {v0, p1}, Lcom/android/camera/QrCodeHint;->formatPreview(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v1
++
++    if-eqz v1, :chk_same
++
++    invoke-static {}, Lcom/android/camera/QrCodeHint;->dismiss()V
++
++    return-void
++
++    :chk_same
++    sget-object v1, Lcom/android/camera/QrCodeHint;->sPopup:Lxi/c;
++
++    if-eqz v1, :cancel_pending
++
++    invoke-virtual {v1}, Landroid/widget/PopupWindow;->isShowing()Z
++
++    move-result v1
++
++    if-eqz v1, :cancel_pending
++
++    sget-object v1, Lcom/android/camera/QrCodeHint;->sAnchor:Ljava/lang/ref/WeakReference;
++
++    if-eqz v1, :cancel_pending
++
++    invoke-virtual {v1}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
++
++    move-result-object v1
++
++    if-ne v1, p0, :cancel_pending
++
++    sget-object v1, Lcom/android/camera/QrCodeHint;->sLastText:Ljava/lang/String;
++
++    invoke-virtual {p1, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-eqz v1, :cancel_pending
++
++    return-void
++
++    :cancel_pending
++    sget-object v1, Lcom/android/camera/QrCodeHint;->sPending:Lcom/android/camera/QrCodeHint;
++
++    if-eqz v1, :post_new
++
++    invoke-virtual {p0, v1}, Landroid/view/View;->removeCallbacks(Ljava/lang/Runnable;)Z
++
++    sget-object v2, Lcom/android/camera/QrCodeHint;->sAnchor:Ljava/lang/ref/WeakReference;
++
++    if-eqz v2, :post_new
++
++    invoke-virtual {v2}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
++
++    move-result-object v2
++
++    check-cast v2, Landroid/view/View;
++
++    if-eqz v2, :post_new
++
++    if-eq v2, p0, :post_new
++
++    invoke-virtual {v2, v1}, Landroid/view/View;->removeCallbacks(Ljava/lang/Runnable;)Z
++
++    :post_new
++    new-instance v1, Lcom/android/camera/QrCodeHint;
++
++    const/4 v2, 0x0
++
++    invoke-direct {v1, v2, p0, p1, v0}, Lcom/android/camera/QrCodeHint;-><init>(ILandroid/view/View;Ljava/lang/String;Ljava/lang/String;)V
++
++    sput-object v1, Lcom/android/camera/QrCodeHint;->sPending:Lcom/android/camera/QrCodeHint;
++
++    new-instance v0, Ljava/lang/ref/WeakReference;
++
++    invoke-direct {v0, p0}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
++
++    sput-object v0, Lcom/android/camera/QrCodeHint;->sAnchor:Ljava/lang/ref/WeakReference;
++
++    invoke-virtual {p0, v1}, Landroid/view/View;->post(Ljava/lang/Runnable;)Z
++
++    return-void
++.end method
++
++.method public static dismiss()V
++    .locals 3
++
++    sget-object v0, Lcom/android/camera/QrCodeHint;->sPending:Lcom/android/camera/QrCodeHint;
++
++    const/4 v1, 0x0
++
++    if-eqz v0, :chk_popup
++
++    sput-object v1, Lcom/android/camera/QrCodeHint;->sPending:Lcom/android/camera/QrCodeHint;
++
++    sget-object v2, Lcom/android/camera/QrCodeHint;->sAnchor:Ljava/lang/ref/WeakReference;
++
++    if-eqz v2, :chk_popup
++
++    invoke-virtual {v2}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
++
++    move-result-object v2
++
++    check-cast v2, Landroid/view/View;
++
++    if-eqz v2, :chk_popup
++
++    invoke-virtual {v2, v0}, Landroid/view/View;->removeCallbacks(Ljava/lang/Runnable;)Z
++
++    :chk_popup
++    sget-object v0, Lcom/android/camera/QrCodeHint;->sPopup:Lxi/c;
++
++    if-eqz v0, :done
++
++    sput-object v1, Lcom/android/camera/QrCodeHint;->sPopup:Lxi/c;
++
++    :try_start_0
++    invoke-virtual {v0}, Landroid/widget/PopupWindow;->isShowing()Z
++
++    move-result v2
++
++    if-eqz v2, :done
++
++    invoke-virtual {v0}, Landroid/widget/PopupWindow;->dismiss()V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :done
++
++    :done
++    sput-object v1, Lcom/android/camera/QrCodeHint;->sLastText:Ljava/lang/String;
++
++    return-void
++.end method
++
++.method private static formatPreview(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
++    .locals 6
++
++    const/4 v0, 0x0
++
++    if-nez p1, :trim
++
++    return-object v0
++
++    :trim
++    invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object p1
++
++    invoke-static {p1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v1
++
++    if-eqz v1, :chk_wifi
++
++    return-object v0
++
++    :chk_wifi
++    invoke-static {p1}, Lcom/android/camera/QrCodeResultHandler;->parseWifiFields(Ljava/lang/String;)[Ljava/lang/String;
++
++    move-result-object v0
++
++    const/4 v1, 0x0
++
++    const/4 v2, 0x1
++
++    if-eqz v0, :chk_contact
++
++    aget-object v0, v0, v1
++
++    invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v3
++
++    if-nez v3, :chk_contact
++
++    new-array v2, v2, [Ljava/lang/Object;
++
++    aput-object v0, v2, v1
++
++    const v0, 0x7f1412c3
++
++    invoke-virtual {p0, v0, v2}, Landroid/content/Context;->getString(I[Ljava/lang/Object;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_contact
++    const-string v0, "MECARD:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-nez v0, :is_contact
++
++    const-string v0, "BEGIN:VCARD"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_cal
++
++    :is_contact
++    invoke-static {p1}, Lcom/android/camera/QrCodeHint;->extractContactName(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v3
++
++    if-nez v3, :contact_plain
++
++    new-array v2, v2, [Ljava/lang/Object;
++
++    aput-object v0, v2, v1
++
++    const v0, 0x7f1412c5
++
++    invoke-virtual {p0, v0, v2}, Landroid/content/Context;->getString(I[Ljava/lang/Object;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :contact_plain
++    const v0, 0x7f1412c4
++
++    invoke-virtual {p0, v0}, Landroid/content/Context;->getString(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_cal
++    const-string v0, "BEGIN:VCALENDAR"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-nez v0, :is_cal
++
++    const-string v0, "BEGIN:VEVENT"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_schemes
++
++    :is_cal
++    const-string v0, "SUMMARY:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeHint;->extractLineField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v3
++
++    if-nez v3, :cal_plain
++
++    new-array v2, v2, [Ljava/lang/Object;
++
++    aput-object v0, v2, v1
++
++    const v0, 0x7f1412c7
++
++    invoke-virtual {p0, v0, v2}, Landroid/content/Context;->getString(I[Ljava/lang/Object;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :cal_plain
++    const v0, 0x7f1412c6
++
++    invoke-virtual {p0, v0}, Landroid/content/Context;->getString(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_schemes
++    const-string v0, "dpp:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_geo
++
++    const v0, 0x7f1412cc
++
++    invoke-virtual {p0, v0}, Landroid/content/Context;->getString(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_geo
++    const-string v0, "geo:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_mailto
++
++    const v0, 0x7f1412cb
++
++    invoke-virtual {p0, v0}, Landroid/content/Context;->getString(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_mailto
++    const-string v0, "mailto:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_tel
++
++    const/4 v0, 0x7
++
++    invoke-virtual {p1, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    const/16 v3, 0x3f
++
++    invoke-virtual {v0, v3}, Ljava/lang/String;->indexOf(I)I
++
++    move-result v3
++
++    if-ltz v3, :fmt_mail
++
++    invoke-virtual {v0, v1, v3}, Ljava/lang/String;->substring(II)Ljava/lang/String;
++
++    move-result-object v0
++
++    :fmt_mail
++    new-array v2, v2, [Ljava/lang/Object;
++
++    aput-object v0, v2, v1
++
++    const v0, 0x7f1412c8
++
++    invoke-virtual {p0, v0, v2}, Landroid/content/Context;->getString(I[Ljava/lang/Object;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_tel
++    const-string v0, "tel:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_sms
++
++    const/4 v0, 0x4
++
++    invoke-virtual {p1, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    new-array v2, v2, [Ljava/lang/Object;
++
++    aput-object v0, v2, v1
++
++    const v0, 0x7f1412c9
++
++    invoke-virtual {p0, v0, v2}, Landroid/content/Context;->getString(I[Ljava/lang/Object;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_sms
++    const-string v0, "smsto:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_sms_short
++
++    const/4 v0, 0x6
++
++    goto :parse_sms
++
++    :chk_sms_short
++    const-string v0, "sms:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_url
++
++    const/4 v0, 0x4
++
++    :parse_sms
++    invoke-virtual {p1, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    const/16 v3, 0x3a
++
++    invoke-virtual {v0, v3}, Ljava/lang/String;->indexOf(I)I
++
++    move-result v3
++
++    if-ltz v3, :chk_sms_q
++
++    invoke-virtual {v0, v1, v3}, Ljava/lang/String;->substring(II)Ljava/lang/String;
++
++    move-result-object v0
++
++    :chk_sms_q
++    const/16 v3, 0x3f
++
++    invoke-virtual {v0, v3}, Ljava/lang/String;->indexOf(I)I
++
++    move-result v3
++
++    if-ltz v3, :fmt_sms
++
++    invoke-virtual {v0, v1, v3}, Ljava/lang/String;->substring(II)Ljava/lang/String;
++
++    move-result-object v0
++
++    :fmt_sms
++    new-array v2, v2, [Ljava/lang/Object;
++
++    aput-object v0, v2, v1
++
++    const v0, 0x7f1412ca
++
++    invoke-virtual {p0, v0, v2}, Landroid/content/Context;->getString(I[Ljava/lang/Object;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :chk_url
++    const-string v0, "https://"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-nez v0, :is_url
++
++    const-string v0, "http://"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :plain_text
++
++    :is_url
++    invoke-static {p1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/net/Uri;->getHost()Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v2
++
++    if-nez v2, :plain_text
++
++    invoke-virtual {v0}, Landroid/net/Uri;->getPath()Ljava/lang/String;
++
++    move-result-object v0
++
++    if-eqz v0, :clip_host
++
++    const-string v2, "/"
++
++    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-nez v2, :clip_host
++
++    new-instance v2, Ljava/lang/StringBuilder;
++
++    invoke-direct {v2, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++
++    invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v1
++
++    :clip_host
++    invoke-static {v1}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    :plain_text
++    invoke-static {p1}, Lcom/android/camera/QrCodeHint;->clipText(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++.end method
++
++.method private static clipText(Ljava/lang/String;)Ljava/lang/String;
++    .locals 3
++
++    const/16 v0, 0xa
++
++    const/16 v1, 0x20
++
++    invoke-virtual {p0, v0, v1}, Ljava/lang/String;->replace(CC)Ljava/lang/String;
++
++    move-result-object p0
++
++    const/16 v0, 0xd
++
++    invoke-virtual {p0, v0, v1}, Ljava/lang/String;->replace(CC)Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/String;->length()I
++
++    move-result v0
++
++    const/16 v1, 0x28
++
++    if-gt v0, v1, :truncate
++
++    return-object p0
++
++    :truncate
++    new-instance v0, Ljava/lang/StringBuilder;
++
++    const/16 v1, 0x2b
++
++    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(I)V
++
++    const/4 v1, 0x0
++
++    const/16 v2, 0x27
++
++    invoke-virtual {p0, v1, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const-string/jumbo p0, "\u2026"
++
++    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++.end method
++
++.method private static extractContactName(Ljava/lang/String;)Ljava/lang/String;
++    .locals 2
++
++    const-string v0, "MECARD:"
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :vcard
++
++    const/4 v0, 0x7
++
++    invoke-virtual {p0, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/QrCodeResultHandler;->splitSemiTokens(Ljava/lang/String;)Ljava/util/ArrayList;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/util/ArrayList;->iterator()Ljava/util/Iterator;
++
++    move-result-object v0
++
++    :loop
++    invoke-interface {v0}, Ljava/util/Iterator;->hasNext()Z
++
++    move-result v1
++
++    if-eqz v1, :ret_null
++
++    invoke-interface {v0}, Ljava/util/Iterator;->next()Ljava/lang/Object;
++
++    move-result-object v1
++
++    check-cast v1, Ljava/lang/String;
++
++    const-string p0, "N:"
++
++    invoke-static {v1, p0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result p0
++
++    if-eqz p0, :loop
++
++    const/4 p0, 0x2
++
++    invoke-virtual {v1, p0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object p0
++
++    const/16 v0, 0x2c
++
++    const/16 v1, 0x20
++
++    invoke-virtual {p0, v0, v1}, Ljava/lang/String;->replace(CC)Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++
++    :ret_null
++    const/4 p0, 0x0
++
++    return-object p0
++
++    :vcard
++    const-string v0, "FN:"
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeHint;->extractLineField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v1
++
++    if-nez v1, :try_n
++
++    return-object v0
++
++    :try_n
++    const-string v0, "N:"
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeHint;->extractLineField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    if-eqz v0, :ret_null
++
++    const/16 p0, 0x3b
++
++    const/16 v1, 0x20
++
++    invoke-virtual {v0, p0, v1}, Ljava/lang/String;->replace(CC)Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object p0
++
++    return-object p0
++.end method
++
++.method private static extractLineField(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++    .locals 4
++
++    const-string v0, "\\r?\\n"
++
++    invoke-virtual {p0, v0}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
++
++    move-result-object p0
++
++    array-length v0, p0
++
++    const/4 v1, 0x0
++
++    :loop
++    if-ge v1, v0, :ret_null
++
++    aget-object v2, p0, v1
++
++    invoke-static {v2, p1}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v3
++
++    if-eqz v3, :next
++
++    invoke-virtual {p1}, Ljava/lang/String;->length()I
++
++    move-result v3
++
++    invoke-virtual {v2, v3}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v2
++
++    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object v2
++
++    return-object v2
++
++    :next
++    add-int/lit8 v1, v1, 0x1
++
++    goto :loop
++
++    :ret_null
++    const/4 v0, 0x0
++
++    return-object v0
++.end method
++
++
++# virtual methods
++.method public onClick(Landroid/view/View;)V
++    .locals 1
++
++    iget v0, p0, Lcom/android/camera/QrCodeHint;->mMode:I
++
++    if-eqz v0, :ret
++
++    iget-object v0, p0, Lcom/android/camera/QrCodeHint;->mAnchor:Ljava/lang/ref/WeakReference;
++
++    if-eqz v0, :dismiss
++
++    invoke-virtual {v0}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Landroid/view/View;
++
++    goto :chk_anchor
++
++    :dismiss
++    const/4 v0, 0x0
++
++    :chk_anchor
++    invoke-static {}, Lcom/android/camera/QrCodeHint;->dismiss()V
++
++    if-eqz v0, :ret
++
++    invoke-virtual {v0}, Landroid/view/View;->isAttachedToWindow()Z
++
++    move-result p1
++
++    if-eqz p1, :ret
++
++    invoke-virtual {v0}, Landroid/view/View;->performClick()Z
++
++    :ret
++    return-void
++.end method
++
++.method public run()V
++    .locals 6
++
++    iget v0, p0, Lcom/android/camera/QrCodeHint;->mMode:I
++
++    if-eqz v0, :chk_pending
++
++    return-void
++
++    :chk_pending
++    sget-object v0, Lcom/android/camera/QrCodeHint;->sPending:Lcom/android/camera/QrCodeHint;
++
++    if-eq p0, v0, :clear_pending
++
++    return-void
++
++    :clear_pending
++    const/4 v0, 0x0
++
++    sput-object v0, Lcom/android/camera/QrCodeHint;->sPending:Lcom/android/camera/QrCodeHint;
++
++    iget-object v1, p0, Lcom/android/camera/QrCodeHint;->mAnchor:Ljava/lang/ref/WeakReference;
++
++    if-eqz v1, :ret
++
++    invoke-virtual {v1}, Ljava/lang/ref/Reference;->get()Ljava/lang/Object;
++
++    move-result-object v1
++
++    check-cast v1, Landroid/view/View;
++
++    if-eqz v1, :ret
++
++    invoke-virtual {v1}, Landroid/view/View;->isAttachedToWindow()Z
++
++    move-result v2
++
++    if-eqz v2, :ret
++
++    invoke-virtual {v1}, Landroid/view/View;->getVisibility()I
++
++    move-result v2
++
++    if-eqz v2, :chk_tag
++
++    :ret
++    return-void
++
++    :chk_tag
++    invoke-virtual {v1}, Landroid/view/View;->getTag()Ljava/lang/Object;
++
++    move-result-object v2
++
++    instance-of v3, v2, Lq2/a;
++
++    if-eqz v3, :ret
++
++    check-cast v2, Lq2/a;
++
++    iget v3, v2, Lq2/a;->e:I
++
++    const/16 v4, 0x22
++
++    if-ne v3, v4, :ret
++
++    iget-object v3, p0, Lcom/android/camera/QrCodeHint;->mRaw:Ljava/lang/String;
++
++    iget-object v2, v2, Lq2/a;->l:Ljava/lang/Object;
++
++    invoke-virtual {v3, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-nez v2, :show_now
++
++    return-void
++
++    :show_now
++    sget-object v2, Lcom/android/camera/QrCodeHint;->sPopup:Lxi/c;
++
++    if-eqz v2, :build_popup
++
++    sput-object v0, Lcom/android/camera/QrCodeHint;->sPopup:Lxi/c;
++
++    :try_start_0
++    invoke-virtual {v2}, Landroid/widget/PopupWindow;->isShowing()Z
++
++    move-result v3
++
++    if-eqz v3, :build_popup
++
++    invoke-virtual {v2}, Landroid/widget/PopupWindow;->dismiss()V
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :build_popup
++
++    :build_popup
++    new-instance v2, Ljava/lang/ref/WeakReference;
++
++    invoke-direct {v2, v1}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
++
++    sput-object v2, Lcom/android/camera/QrCodeHint;->sAnchor:Ljava/lang/ref/WeakReference;
++
++    iget-object v2, p0, Lcom/android/camera/QrCodeHint;->mRaw:Ljava/lang/String;
++
++    sput-object v2, Lcom/android/camera/QrCodeHint;->sLastText:Ljava/lang/String;
++
++    :try_start_1
++    invoke-virtual {v1}, Landroid/view/View;->getContext()Landroid/content/Context;
++
++    move-result-object v2
++
++    new-instance v3, Lxi/c;
++
++    invoke-direct {v3, v2}, Lxi/c;-><init>(Landroid/content/Context;)V
++
++    const/16 v4, 0x10
++
++    invoke-virtual {v3, v4}, Lxi/a;->b(I)V
++
++    new-instance v4, Landroidx/appcompat/widget/AppCompatTextView;
++
++    const v5, 0x7f0403c2
++
++    invoke-direct {v4, v2, v0, v5}, Landroidx/appcompat/widget/AppCompatTextView;-><init>(Landroid/content/Context;Landroid/util/AttributeSet;I)V
++
++    invoke-virtual {v2}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
++
++    move-result-object v2
++
++    const v5, 0x7f0710d2
++
++    invoke-virtual {v2, v5}, Landroid/content/res/Resources;->getDimensionPixelSize(I)I
++
++    move-result v5
++
++    invoke-virtual {v4, v5}, Landroid/widget/TextView;->setMaxWidth(I)V
++
++    const v5, 0x7f071081
++
++    invoke-virtual {v2, v5}, Landroid/content/res/Resources;->getDimensionPixelSize(I)I
++
++    move-result v2
++
++    invoke-virtual {v4, v2, v2, v2, v2}, Landroid/view/View;->setPadding(IIII)V
++
++    const/4 v2, 0x1
++
++    invoke-virtual {v4, v2}, Landroid/widget/TextView;->setSingleLine(Z)V
++
++    sget-object v5, Landroid/text/TextUtils$TruncateAt;->END:Landroid/text/TextUtils$TruncateAt;
++
++    invoke-virtual {v4, v5}, Landroid/widget/TextView;->setEllipsize(Landroid/text/TextUtils$TruncateAt;)V
++
++    iget-object v5, p0, Lcom/android/camera/QrCodeHint;->mLabel:Ljava/lang/String;
++
++    invoke-virtual {v4, v5}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
++
++    new-instance v5, Lcom/android/camera/QrCodeHint;
++
++    iget-object p0, p0, Lcom/android/camera/QrCodeHint;->mRaw:Ljava/lang/String;
++
++    invoke-direct {v5, v2, v1, p0, v0}, Lcom/android/camera/QrCodeHint;-><init>(ILandroid/view/View;Ljava/lang/String;Ljava/lang/String;)V
++
++    invoke-virtual {v4, v5}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
++
++    invoke-virtual {v3, v4}, Lxi/a;->setContentView(Landroid/view/View;)V
++
++    const/4 v4, 0x0
++
++    invoke-virtual {v3, v4}, Landroid/widget/PopupWindow;->setFocusable(Z)V
++
++    invoke-virtual {v3, v2}, Landroid/widget/PopupWindow;->setTouchable(Z)V
++
++    invoke-virtual {v3, v4}, Landroid/widget/PopupWindow;->setOutsideTouchable(Z)V
++
++    invoke-virtual {v3, v1, v4, v4, v4}, Lxi/c;->f(Landroid/view/View;IIZ)V
++
++    sput-object v3, Lcom/android/camera/QrCodeHint;->sPopup:Lxi/c;
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_show
++
++    :catch_show
++    return-void
++.end method
+diff --git a/smali_classes2/com/android/camera/QrCodeResultHandler.smali b/smali_classes2/com/android/camera/QrCodeResultHandler.smali
+index 02256c7f..f7bdee0d 100644
+--- a/smali_classes2/com/android/camera/QrCodeResultHandler.smali
++++ b/smali_classes2/com/android/camera/QrCodeResultHandler.smali
+@@ -29,54 +29,1011 @@
+ .end method
+ 
+ .method public static handle(Landroid/app/Activity;Ljava/lang/String;)V
+-    .locals 1
++    .locals 2
++
++    if-eqz p0, :ret
++
++    if-nez p1, :chk_trim
++
++    goto :ret
++
++    :chk_trim
++    invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v1
++
++    if-eqz v1, :chk_block
++
++    :ret
++    return-void
++
++    :chk_block
++    invoke-static {v0}, Lcom/android/camera/QrCodeResultHandler;->isBlockedScheme(Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-nez v1, :fallback_dialog
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->handleWifi(Landroid/app/Activity;Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-eqz v1, :chk_contact
++
++    return-void
++
++    :chk_contact
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->handleContact(Landroid/app/Activity;Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-eqz v1, :chk_cal
++
++    return-void
++
++    :chk_cal
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->handleCalendar(Landroid/app/Activity;Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-eqz v1, :chk_uri
++
++    return-void
++
++    :chk_uri
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->handleUri(Landroid/app/Activity;Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-eqz v1, :chk_aperture
++
++    return-void
++
++    :chk_aperture
++    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->showQrResult(Landroid/app/Activity;Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-eqz v1, :fallback_dialog
++
++    return-void
++
++    :fallback_dialog
++    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->showText(Landroid/app/Activity;Ljava/lang/String;)V
++
++    return-void
++.end method
++
++.method private static isBlockedScheme(Ljava/lang/String;)Z
++    .locals 2
++
++    invoke-static {p0}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/net/Uri;->normalizeScheme()Landroid/net/Uri;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/net/Uri;->getScheme()Ljava/lang/String;
++
++    move-result-object v0
++
++    if-nez v0, :chk
++
++    const/4 v0, 0x0
++
++    return v0
++
++    :chk
++    sget-object v1, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
++
++    invoke-virtual {v0, v1}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
++
++    move-result-object v0
++
++    const-string v1, "content"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-nez v1, :blocked
++
++    const-string v1, "file"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-nez v1, :blocked
++
++    const-string v1, "intent"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-nez v1, :blocked
++
++    const-string v1, "javascript"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-nez v1, :blocked
++
++    const-string v1, "android-app"
++
++    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v1
++
++    if-nez v1, :blocked
++
++    const/4 v0, 0x0
++
++    return v0
++
++    :blocked
++    const/4 v0, 0x1
++
++    return v0
++.end method
++
++.method public static startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++    .locals 6
++
++    const/4 v0, 0x0
++
++    if-eqz p0, :ret
++
++    if-nez p1, :chk
++
++    goto :ret
++
++    :chk
++    const/4 v1, 0x1
++
++    const/4 v2, 0x0
++
++    const/4 v4, 0x0
++
++    invoke-virtual {p1}, Ljava/lang/String;->length()I
++
++    move-result v5
++
++    move-object v0, p0
++
++    move-object v3, p1
++
++    invoke-virtual/range {v0 .. v5}, Ljava/lang/String;->regionMatches(ZILjava/lang/String;II)Z
++
++    move-result v0
++
++    :ret
++    return v0
++.end method
++
++.method private static unescapeQr(Ljava/lang/String;)Ljava/lang/String;
++    .locals 6
++
++    const/16 v0, 0x5c
++
++    invoke-virtual {p0, v0}, Ljava/lang/String;->indexOf(I)I
++
++    move-result v1
++
++    if-gez v1, :loop_prep
++
++    return-object p0
++
++    :loop_prep
++    new-instance v1, Ljava/lang/StringBuilder;
++
++    invoke-virtual {p0}, Ljava/lang/String;->length()I
++
++    move-result v2
++
++    invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(I)V
++
++    const/4 v3, 0x0
++
++    :loop
++    if-ge v3, v2, :done
++
++    invoke-virtual {p0, v3}, Ljava/lang/String;->charAt(I)C
++
++    move-result v4
++
++    if-ne v4, v0, :append
++
++    add-int/lit8 v5, v3, 0x1
++
++    if-ge v5, v2, :append
++
++    move v3, v5
++
++    invoke-virtual {p0, v3}, Ljava/lang/String;->charAt(I)C
++
++    move-result v4
++
++    :append
++    invoke-virtual {v1, v4}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    add-int/lit8 v3, v3, 0x1
++
++    goto :loop
++
++    :done
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++.end method
++
++.method public static splitSemiTokens(Ljava/lang/String;)Ljava/util/ArrayList;
++    .locals 8
++    .annotation system Ldalvik/annotation/Signature;
++        value = {
++            "(",
++            "Ljava/lang/String;",
++            ")",
++            "Ljava/util/ArrayList<",
++            "Ljava/lang/String;",
++            ">;"
++        }
++    .end annotation
++
++    new-instance v0, Ljava/util/ArrayList;
++
++    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
++
++    new-instance v1, Ljava/lang/StringBuilder;
++
++    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
++
++    invoke-virtual {p0}, Ljava/lang/String;->length()I
++
++    move-result v2
++
++    const/4 v3, 0x0
++
++    move v4, v3
++
++    :loop
++    if-ge v3, v2, :end_loop
++
++    invoke-virtual {p0, v3}, Ljava/lang/String;->charAt(I)C
++
++    move-result v5
++
++    const/16 v6, 0x5c
++
++    if-nez v4, :not_esc_check
++
++    if-ne v5, v6, :not_semi_check
++
++    const/4 v4, 0x1
++
++    invoke-virtual {v1, v5}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    goto :next
++
++    :not_semi_check
++    const/16 v6, 0x3b
++
++    if-ne v5, v6, :append_char
++
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->length()I
++
++    move-result v5
++
++    if-lez v5, :skip_empty
++
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v5
++
++    invoke-virtual {v0, v5}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
++
++    const/4 v7, 0x0
++
++    invoke-virtual {v1, v7}, Ljava/lang/StringBuilder;->setLength(I)V
++
++    :skip_empty
++    goto :next
++
++    :not_esc_check
++    const/4 v4, 0x0
++
++    :append_char
++    invoke-virtual {v1, v5}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    :next
++    add-int/lit8 v3, v3, 0x1
++
++    goto :loop
++
++    :end_loop
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->length()I
++
++    move-result v5
++
++    if-lez v5, :ret
++
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v5
++
++    invoke-virtual {v0, v5}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
++
++    :ret
++    return-object v0
++.end method
++
++.method public static parseWifiFields(Ljava/lang/String;)[Ljava/lang/String;
++    .locals 9
++
++    const-string v0, "WIFI:"
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-nez v0, :parse
++
++    const/4 v0, 0x0
++
++    return-object v0
++
++    :parse
++    const/4 v0, 0x4
++
++    new-array v0, v0, [Ljava/lang/String;
++
++    const/4 v1, 0x5
++
++    invoke-virtual {p0, v1}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-static {v1}, Lcom/android/camera/QrCodeResultHandler;->splitSemiTokens(Ljava/lang/String;)Ljava/util/ArrayList;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Ljava/util/ArrayList;->size()I
++
++    move-result v2
++
++    const/4 v3, 0x0
++
++    :loop
++    if-ge v3, v2, :done
++
++    invoke-virtual {v1, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
++
++    move-result-object v4
++
++    check-cast v4, Ljava/lang/String;
++
++    const/16 v5, 0x3a
++
++    invoke-virtual {v4, v5}, Ljava/lang/String;->indexOf(I)I
++
++    move-result v5
++
++    if-lez v5, :next
++
++    const/4 v6, 0x0
++
++    invoke-virtual {v4, v6, v5}, Ljava/lang/String;->substring(II)Ljava/lang/String;
++
++    move-result-object v7
++
++    add-int/lit8 v5, v5, 0x1
++
++    invoke-virtual {v4, v5}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v4
++
++    invoke-static {v4}, Lcom/android/camera/QrCodeResultHandler;->unescapeQr(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v4
++
++    const-string v5, "S"
++
++    invoke-virtual {v5, v7}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v5
++
++    if-eqz v5, :chk_t
++
++    aput-object v4, v0, v6
++
++    goto :next
++
++    :chk_t
++    const-string v5, "T"
++
++    invoke-virtual {v5, v7}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v5
++
++    if-eqz v5, :chk_p
++
++    const/4 v5, 0x1
++
++    aput-object v4, v0, v5
++
++    goto :next
++
++    :chk_p
++    const-string v5, "P"
++
++    invoke-virtual {v5, v7}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v5
++
++    if-eqz v5, :chk_h
++
++    const/4 v5, 0x2
++
++    aput-object v4, v0, v5
++
++    goto :next
++
++    :chk_h
++    const-string v5, "H"
++
++    invoke-virtual {v5, v7}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v5
++
++    if-eqz v5, :next
++
++    const/4 v5, 0x3
++
++    aput-object v4, v0, v5
++
++    :next
++    add-int/lit8 v3, v3, 0x1
++
++    goto :loop
++
++    :done
++    return-object v0
++.end method
++
++.method private static handleWifi(Landroid/app/Activity;Ljava/lang/String;)Z
++    .locals 7
++
++    invoke-static {p1}, Lcom/android/camera/QrCodeResultHandler;->parseWifiFields(Ljava/lang/String;)[Ljava/lang/String;
++
++    move-result-object v0
++
++    const/4 v1, 0x0
++
++    if-eqz v0, :ret_false
++
++    aget-object v2, v0, v1
++
++    invoke-static {v2}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v3
++
++    if-eqz v3, :chk_wep
++
++    :ret_false
++    return v1
++
++    :chk_wep
++    const/4 v3, 0x1
++
++    aget-object v4, v0, v3
++
++    const/4 v5, 0x2
++
++    aget-object v5, v0, v5
++
++    const-string v6, "WEP"
++
++    invoke-virtual {v6, v4}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v6
++
++    if-eqz v6, :build
++
++    invoke-static {v5}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v6
++
++    if-nez v6, :build
++
++    return v1
++
++    :build
++    :try_start_0
++    new-instance v6, Landroid/net/wifi/WifiNetworkSuggestion$Builder;
++
++    invoke-direct {v6}, Landroid/net/wifi/WifiNetworkSuggestion$Builder;-><init>()V
++
++    invoke-virtual {v6, v2}, Landroid/net/wifi/WifiNetworkSuggestion$Builder;->setSsid(Ljava/lang/String;)Landroid/net/wifi/WifiNetworkSuggestion$Builder;
++
++    const/4 v2, 0x3
++
++    aget-object v2, v0, v2
++
++    const-string v0, "true"
++
++    invoke-virtual {v0, v2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_pass
++
++    invoke-virtual {v6, v3}, Landroid/net/wifi/WifiNetworkSuggestion$Builder;->setIsHiddenSsid(Z)Landroid/net/wifi/WifiNetworkSuggestion$Builder;
++
++    :chk_pass
++    invoke-static {v5}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v0
++
++    if-nez v0, :finish_build
++
++    const-string v0, "nopass"
++
++    invoke-virtual {v0, v4}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-nez v0, :finish_build
++
++    const-string v0, "SAE"
++
++    invoke-virtual {v0, v4}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :wpa2
++
++    invoke-virtual {v6, v5}, Landroid/net/wifi/WifiNetworkSuggestion$Builder;->setWpa3Passphrase(Ljava/lang/String;)Landroid/net/wifi/WifiNetworkSuggestion$Builder;
++
++    goto :finish_build
++
++    :wpa2
++    invoke-virtual {v6, v5}, Landroid/net/wifi/WifiNetworkSuggestion$Builder;->setWpa2Passphrase(Ljava/lang/String;)Landroid/net/wifi/WifiNetworkSuggestion$Builder;
++
++    :finish_build
++    invoke-virtual {v6}, Landroid/net/wifi/WifiNetworkSuggestion$Builder;->build()Landroid/net/wifi/WifiNetworkSuggestion;
++
++    move-result-object v0
++
++    new-instance v2, Ljava/util/ArrayList;
++
++    invoke-direct {v2, v3}, Ljava/util/ArrayList;-><init>(I)V
++
++    invoke-virtual {v2, v0}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
++
++    new-instance v0, Landroid/content/Intent;
++
++    const-string v3, "android.settings.WIFI_ADD_NETWORKS"
++
++    invoke-direct {v0, v3}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
++
++    const-string v3, "android.provider.extra.WIFI_NETWORK_LIST"
++
++    invoke-virtual {v0, v3, v2}, Landroid/content/Intent;->putParcelableArrayListExtra(Ljava/lang/String;Ljava/util/ArrayList;)Landroid/content/Intent;
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    move-result v0
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_all
++
++    return v0
++
++    :catch_all
++    return v1
++.end method
++
++.method private static mecardToVcard(Ljava/lang/String;)Ljava/lang/String;
++    .locals 11
++
++    new-instance v0, Ljava/lang/StringBuilder;
++
++    const-string v1, "BEGIN:VCARD\nVERSION:3.0\n"
++
++    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++
++    const/4 v1, 0x7
++
++    invoke-virtual {p0, v1}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-static {v1}, Lcom/android/camera/QrCodeResultHandler;->splitSemiTokens(Ljava/lang/String;)Ljava/util/ArrayList;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Ljava/util/ArrayList;->size()I
++
++    move-result v2
++
++    const/4 v3, 0x0
++
++    const/4 v4, 0x0
++
++    const/4 v5, 0x0
++
++    :loop
++    if-ge v3, v2, :done_loop
++
++    invoke-virtual {v1, v3}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
++
++    move-result-object v6
++
++    check-cast v6, Ljava/lang/String;
++
++    const/16 v7, 0x3a
++
++    invoke-virtual {v6, v7}, Ljava/lang/String;->indexOf(I)I
++
++    move-result v7
++
++    if-lez v7, :next
++
++    const/4 v8, 0x0
++
++    invoke-virtual {v6, v8, v7}, Ljava/lang/String;->substring(II)Ljava/lang/String;
++
++    move-result-object v8
++
++    sget-object v9, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
++
++    invoke-virtual {v8, v9}, Ljava/lang/String;->toUpperCase(Ljava/util/Locale;)Ljava/lang/String;
++
++    move-result-object v8
++
++    add-int/lit8 v7, v7, 0x1
++
++    invoke-virtual {v6, v7}, Ljava/lang/String;->substring(I)Ljava/lang/String;
++
++    move-result-object v6
++
++    invoke-static {v6}, Lcom/android/camera/QrCodeResultHandler;->unescapeQr(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v6
++
++    const-string v7, "N"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-eqz v7, :chk_fn
++
++    const-string v4, "N:"
++
++    invoke-virtual {v0, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const/16 v7, 0x2c
++
++    const/16 v9, 0x3b
++
++    invoke-virtual {v6, v7, v9}, Ljava/lang/String;->replace(CC)Ljava/lang/String;
++
++    move-result-object v7
++
++    invoke-virtual {v0, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const/16 v7, 0xa
++
++    invoke-virtual {v0, v7}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    move-object v4, v6
++
++    goto :next
++
++    :chk_fn
++    const-string v7, "FN"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-eqz v7, :chk_other
++
++    const/4 v5, 0x1
+ 
+-    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->showQrResult(Landroid/app/Activity;Ljava/lang/String;)Z
++    goto :emit
++
++    :chk_other
++    const-string v7, "TEL"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-nez v7, :emit
++
++    const-string v7, "EMAIL"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-nez v7, :emit
++
++    const-string v7, "ORG"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-nez v7, :emit
++
++    const-string v7, "ADR"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-nez v7, :emit
++
++    const-string v7, "URL"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-nez v7, :emit
++
++    const-string v7, "NOTE"
++
++    invoke-virtual {v7, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-eqz v7, :next
++
++    :emit
++    invoke-virtual {v0, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const/16 v7, 0x3a
++
++    invoke-virtual {v0, v7}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v0, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const/16 v7, 0xa
++
++    invoke-virtual {v0, v7}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    :next
++    add-int/lit8 v3, v3, 0x1
++
++    goto :loop
++
++    :done_loop
++    if-nez v5, :end_vcard
++
++    invoke-static {v4}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v1
++
++    if-nez v1, :end_vcard
++
++    const-string v1, "FN:"
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const/16 v1, 0x2c
++
++    const/16 v2, 0x20
++
++    invoke-virtual {v4, v1, v2}, Ljava/lang/String;->replace(CC)Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const/16 v1, 0xa
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    :end_vcard
++    const-string v1, "END:VCARD\n"
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++.end method
++
++.method private static handleContact(Landroid/app/Activity;Ljava/lang/String;)Z
++    .locals 3
++
++    const-string v0, "MECARD:"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :chk_vcard
++
++    invoke-static {p1}, Lcom/android/camera/QrCodeResultHandler;->mecardToVcard(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    goto :write
++
++    :chk_vcard
++    const-string v0, "BEGIN:VCARD"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
+ 
+     move-result v0
+ 
+-    if-nez v0, :cond_0
++    if-eqz v0, :ret_false
++
++    move-object v0, p1
+ 
+-    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->openLink(Landroid/app/Activity;Ljava/lang/String;)Z
++    :write
++    const-string v1, "contact.vcf"
++
++    const-string v2, "text/x-vcard"
++
++    invoke-static {p0, v1, v0, v2}, Lcom/android/camera/QrCodeResultHandler;->writeAndView(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+ 
+     move-result v0
+ 
+-    if-nez v0, :cond_0
++    return v0
+ 
+-    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->showText(Landroid/app/Activity;Ljava/lang/String;)V
++    :ret_false
++    const/4 v0, 0x0
+ 
+-    :cond_0
+-    return-void
++    return v0
+ .end method
+ 
+-.method private static showQrResult(Landroid/app/Activity;Ljava/lang/String;)Z
+-    .locals 2
++.method private static handleCalendar(Landroid/app/Activity;Ljava/lang/String;)Z
++    .locals 3
+ 
+-    new-instance v0, Landroid/content/Intent;
++    const-string v0, "BEGIN:VCALENDAR"
+ 
+-    const-string v1, "org.lineageos.aperture.action.SHOW_QR_RESULT"
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
+ 
+-    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
++    move-result v0
+ 
+-    const-string v1, "android.intent.extra.TEXT"
++    if-eqz v0, :chk_vevent
+ 
+-    invoke-virtual {v0, v1, p1}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
++    move-object v0, p1
+ 
+-    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++    goto :write
++
++    :chk_vevent
++    const-string v0, "BEGIN:VEVENT"
++
++    invoke-static {p1, v0}, Lcom/android/camera/QrCodeResultHandler;->startsWithIgnoreCase(Ljava/lang/String;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-eqz v0, :ret_false
++
++    new-instance v0, Ljava/lang/StringBuilder;
++
++    const-string v1, "BEGIN:VCALENDAR\nVERSION:2.0\n"
++
++    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++
++    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    const-string v1, "\nEND:VCALENDAR\n"
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    :write
++    const-string v1, "event.ics"
++
++    const-string v2, "text/calendar"
++
++    invoke-static {p0, v1, v0, v2}, Lcom/android/camera/QrCodeResultHandler;->writeAndView(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+ 
+     move-result v0
+ 
+     return v0
++
++    :ret_false
++    const/4 v0, 0x0
++
++    return v0
+ .end method
+ 
+-.method private static openLink(Landroid/app/Activity;Ljava/lang/String;)Z
++.method private static writeAndView(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+     .locals 4
+ 
+-    invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
++    const/4 v0, 0x0
+ 
+-    move-result-object v0
++    :try_start_0
++    new-instance v1, Ljava/io/File;
++
++    invoke-virtual {p0}, Landroid/app/Activity;->getFilesDir()Ljava/io/File;
++
++    move-result-object v2
++
++    const-string v3, "qr"
++
++    invoke-direct {v1, v2, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    invoke-virtual {v1}, Ljava/io/File;->mkdirs()Z
++
++    new-instance v2, Ljava/io/File;
++
++    invoke-direct {v2, v1, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    new-instance v1, Ljava/io/FileOutputStream;
++
++    invoke-direct {v1, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
++
++    sget-object v3, Ljava/nio/charset/StandardCharsets;->UTF_8:Ljava/nio/charset/Charset;
++
++    invoke-virtual {p2, v3}, Ljava/lang/String;->getBytes(Ljava/nio/charset/Charset;)[B
++
++    move-result-object v3
++
++    invoke-virtual {v1, v3}, Ljava/io/FileOutputStream;->write([B)V
+ 
+-    invoke-static {v0}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
++    invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
++
++    const-string v1, "com.android.camera.fileProvider"
++
++    invoke-static {p0, v1, v2}, Landroidx/core/content/FileProvider;->getUriForFile(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Landroid/net/Uri;
++
++    move-result-object v1
++
++    new-instance v2, Landroid/content/Intent;
++
++    const-string v3, "android.intent.action.VIEW"
++
++    invoke-direct {v2, v3}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
++
++    invoke-virtual {v2, v1, p3}, Landroid/content/Intent;->setDataAndType(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;
++
++    const/4 v1, 0x1
++
++    invoke-virtual {v2, v1}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
++
++    invoke-static {p0, v2}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    move-result v0
++    :try_end_0
++    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_all
++
++    :catch_all
++    return v0
++.end method
++
++.method private static handleUri(Landroid/app/Activity;Ljava/lang/String;)Z
++    .locals 4
++
++    invoke-static {p1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
+ 
+     move-result-object v0
+ 
+@@ -88,23 +1045,61 @@
+ 
+     move-result-object v1
+ 
+-    const-string v2, "https"
++    const/4 v2, 0x0
+ 
+-    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++    if-nez v1, :lower
+ 
+-    move-result v2
++    return v2
+ 
+-    if-nez v2, :cond_0
++    :lower
++    sget-object v3, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
+ 
+-    const-string v2, "http"
++    invoke-virtual {v1, v3}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
+ 
+-    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++    move-result-object v1
+ 
+-    move-result v2
++    const-string v3, "dpp"
++
++    invoke-virtual {v3, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v3
++
++    if-eqz v3, :chk_http
++
++    new-instance v0, Landroid/content/Intent;
++
++    const-string v1, "android.settings.PROCESS_WIFI_EASY_CONNECT_URI"
+ 
+-    if-eqz v2, :cond_1
++    invoke-static {p1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
+ 
+-    :cond_0
++    move-result-object v2
++
++    invoke-direct {v0, v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    move-result v0
++
++    return v0
++
++    :chk_http
++    const-string v3, "https"
++
++    invoke-virtual {v3, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v3
++
++    if-nez v3, :open_web
++
++    const-string v3, "http"
++
++    invoke-virtual {v3, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v3
++
++    if-eqz v3, :chk_other
++
++    :open_web
+     invoke-virtual {v0}, Landroid/net/Uri;->getHost()Ljava/lang/String;
+ 
+     move-result-object v1
+@@ -113,7 +1108,7 @@
+ 
+     move-result v1
+ 
+-    if-nez v1, :cond_1
++    if-nez v1, :ret_false
+ 
+     new-instance v1, Landroid/content/Intent;
+ 
+@@ -121,9 +1116,9 @@
+ 
+     invoke-direct {v1, v2, v0}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
+ 
+-    const-string v2, "android.intent.category.BROWSABLE"
++    const-string v0, "android.intent.category.BROWSABLE"
+ 
+-    invoke-virtual {v1, v2}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
++    invoke-virtual {v1, v0}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
+ 
+     invoke-static {p0, v1}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
+ 
+@@ -131,8 +1126,84 @@
+ 
+     return v0
+ 
+-    :cond_1
+-    const/4 v0, 0x0
++    :chk_other
++    const-string v0, "tel"
++
++    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-nez v0, :open_raw
++
++    const-string v0, "sms"
++
++    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-nez v0, :open_raw
++
++    const-string v0, "smsto"
++
++    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-nez v0, :open_raw
++
++    const-string v0, "mailto"
++
++    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-nez v0, :open_raw
++
++    const-string v0, "geo"
++
++    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    if-eqz v0, :ret_false
++
++    :open_raw
++    new-instance v0, Landroid/content/Intent;
++
++    const-string v1, "android.intent.action.VIEW"
++
++    invoke-static {p1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
++
++    move-result-object v2
++
++    invoke-direct {v0, v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    move-result v0
++
++    return v0
++
++    :ret_false
++    return v2
++.end method
++
++.method private static showQrResult(Landroid/app/Activity;Ljava/lang/String;)Z
++    .locals 2
++
++    new-instance v0, Landroid/content/Intent;
++
++    const-string v1, "org.lineageos.aperture.action.SHOW_QR_RESULT"
++
++    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
++
++    const-string v1, "android.intent.extra.TEXT"
++
++    invoke-virtual {v0, v1, p1}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    move-result v0
+ 
+     return v0
+ .end method
+@@ -142,7 +1213,7 @@
+ 
+     move-object v0, p0
+ 
+-    const v2, 0x7f140f9f    # @string/gs8 ("View QR code details")
++    const v2, 0x7f140f9f
+ 
+     invoke-virtual {p0, v2}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
+ 
+@@ -150,7 +1221,7 @@
+ 
+     move-object v2, p1
+ 
+-    const v4, 0x7f140529    # @string/fk3 ("Copy")
++    const v4, 0x7f140529
+ 
+     invoke-virtual {p0, v4}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
+ 
+@@ -162,7 +1233,7 @@
+ 
+     invoke-direct {v4, p0, p1, v9}, Lcom/android/camera/QrCodeResultHandler;-><init>(Landroid/app/Activity;Ljava/lang/String;Z)V
+ 
+-    const v6, 0x7f140fad    # @string/gsg ("Share")
++    const v6, 0x7f140fad
+ 
+     invoke-virtual {p0, v6}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
+ 
+@@ -174,7 +1245,7 @@
+ 
+     invoke-direct {v6, p0, p1, v9}, Lcom/android/camera/QrCodeResultHandler;-><init>(Landroid/app/Activity;Ljava/lang/String;Z)V
+ 
+-    const/high16 v8, 0x1040000    # android.R.string.cancel
++    const/high16 v8, 0x1040000
+ 
+     invoke-virtual {p0, v8}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
+ 
+@@ -193,19 +1264,45 @@
+     :try_start_0
+     invoke-virtual {p0, p1}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+     :try_end_0
+-    .catch Landroid/content/ActivityNotFoundException; {:try_start_0 .. :try_end_0} :catch_0
++    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
+ 
+     instance-of v0, p0, Lcom/android/camera/ActivityBase;
+ 
+-    if-eqz v0, :cond_0
++    if-eqz v0, :chk_kg
++
++    move-object v0, p0
++
++    check-cast v0, Lcom/android/camera/ActivityBase;
++
++    sget-object v1, LO9/c;->g:LO9/c;
++
++    invoke-virtual {v0, v1}, Lcom/android/camera/ActivityBase;->Zb(LO9/c;)V
++
++    :chk_kg
++    :try_start_1
++    const-class v0, Landroid/app/KeyguardManager;
++
++    invoke-virtual {p0, v0}, Landroid/app/Activity;->getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Landroid/app/KeyguardManager;
++
++    if-eqz v0, :ret_ok
++
++    invoke-virtual {v0}, Landroid/app/KeyguardManager;->isKeyguardLocked()Z
+ 
+-    check-cast p0, Lcom/android/camera/ActivityBase;
++    move-result v1
++
++    if-eqz v1, :ret_ok
+ 
+-    sget-object v0, LO9/c;->g:LO9/c;
++    const/4 v1, 0x0
+ 
+-    invoke-virtual {p0, v0}, Lcom/android/camera/ActivityBase;->Zb(LO9/c;)V
++    invoke-virtual {v0, p0, v1}, Landroid/app/KeyguardManager;->requestDismissKeyguard(Landroid/app/Activity;Landroid/app/KeyguardManager$KeyguardDismissCallback;)V
++    :try_end_1
++    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :ret_ok
+ 
+-    :cond_0
++    :ret_ok
+     const/4 v0, 0x1
+ 
+     return v0
+@@ -235,7 +1332,7 @@
+ 
+     iget-boolean v2, p0, Lcom/android/camera/QrCodeResultHandler;->mShare:Z
+ 
+-    if-eqz v2, :cond_0
++    if-eqz v2, :copy
+ 
+     new-instance v2, Landroid/content/Intent;
+ 
+@@ -261,25 +1358,35 @@
+ 
+     return-void
+ 
+-    :cond_0
++    :copy
+     const-class v2, Landroid/content/ClipboardManager;
+ 
+     invoke-virtual {v0, v2}, Landroid/app/Activity;->getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
+ 
+-    move-result-object v0
++    move-result-object v2
+ 
+-    check-cast v0, Landroid/content/ClipboardManager;
++    check-cast v2, Landroid/content/ClipboardManager;
+ 
+-    if-eqz v0, :cond_1
++    if-eqz v2, :done
+ 
+-    const/4 v2, 0x0
++    const/4 v3, 0x0
+ 
+-    invoke-static {v2, v1}, Landroid/content/ClipData;->newPlainText(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;
++    invoke-static {v3, v1}, Landroid/content/ClipData;->newPlainText(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;
+ 
+     move-result-object v1
+ 
+-    invoke-virtual {v0, v1}, Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V
++    invoke-virtual {v2, v1}, Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V
++
++    const v1, 0x7f1412c2
++
++    const/4 v2, 0x0
++
++    invoke-static {v0, v1, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;II)Landroid/widget/Toast;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
+ 
+-    :cond_1
++    :done
+     return-void
+ .end method
+diff --git a/smali_classes2/com/android/camera/fragment/bottom/FragmentBottomPopupTips.smali b/smali_classes2/com/android/camera/fragment/bottom/FragmentBottomPopupTips.smali
+index 23ba5645..d6b9feb5 100644
+--- a/smali_classes2/com/android/camera/fragment/bottom/FragmentBottomPopupTips.smali
++++ b/smali_classes2/com/android/camera/fragment/bottom/FragmentBottomPopupTips.smali
+@@ -2439,6 +2439,8 @@
+ .method public final hidePopUpTip()V
+     .locals 1
+ 
++    invoke-static {}, Lcom/android/camera/QrCodeHint;->dismiss()V
++
+     iget-object v0, p0, Lcom/android/camera/fragment/bottom/FragmentBottomPopupTips;->p:Lxi/c;
+ 
+     if-eqz v0, :cond_0
+@@ -5447,6 +5449,8 @@
+ 
+     iput-object p4, v5, Lq2/a;->l:Ljava/lang/Object;
+ 
++    invoke-static {v0}, Lcom/android/camera/QrCodeHint;->onTipShown(Landroid/view/View;)V
++
+     instance-of p1, v5, Lq2/c;
+ 
+     if-eqz p1, :cond_8
+@@ -6178,9 +6182,18 @@
+ 
+     invoke-virtual {p3, p1, p2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;I)V
+ 
++    invoke-static {p1}, Lcom/android/camera/QrCodeHint;->onTipShown(Landroid/view/View;)V
++
+     goto :goto_a
+ 
+     :cond_1c
++    const/16 v0, 0x22
++
++    if-ne p1, v0, :cond_skip_qr_dismiss
++
++    invoke-static {}, Lcom/android/camera/QrCodeHint;->dismiss()V
++
++    :cond_skip_qr_dismiss
+     filled-new-array {p4}, [Ljava/lang/Object;
+ 
+     move-result-object p2
+diff --git a/smali_classes5/Ba/s.smali b/smali_classes5/Ba/s.smali
+index 400187c5..ea17cad7 100644
+--- a/smali_classes5/Ba/s.smali
++++ b/smali_classes5/Ba/s.smali
+@@ -710,24 +710,6 @@
+ 
+     const/4 v0, 0x3
+ 
+-    invoke-virtual {p0}, LBa/s;->e()Ljava/lang/String;
+-
+-    move-result-object v1
+-
+-    new-instance v2, Ljava/lang/StringBuilder;
+-
+-    const-string v3, "showOrHideQrCode: result="
+-
+-    invoke-direct {v2, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+-
+-    invoke-virtual {v2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-
+-    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+-
+-    move-result-object v2
+-
+-    invoke-static {v1, v2}, Lcom/android/camera/log/Log;->v(Ljava/lang/String;Ljava/lang/String;)V
+-
+     const/4 v1, 0x0
+ 
+     if-eqz p1, :cond_1
+diff --git a/smali_classes5/Ba/v.smali b/smali_classes5/Ba/v.smali
+index 948e5919..29c15f95 100644
+--- a/smali_classes5/Ba/v.smali
++++ b/smali_classes5/Ba/v.smali
+@@ -50,16 +50,6 @@
+ .method public final p(Ljava/lang/String;)V
+     .locals 4
+ 
+-    const-string v0, "showOrHideQrCode: result="
+-
+-    invoke-static {v0, p1}, LB/Y1;->f(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
+-
+-    iget-object v1, p0, LBa/v;->y:Ljava/lang/String;
+-
+-    invoke-static {v1, v0}, Lcom/android/camera/log/Log;->v(Ljava/lang/String;Ljava/lang/String;)V
+-
+     if-eqz p1, :cond_1
+ 
+     invoke-virtual {p1}, Ljava/lang/String;->length()I
+-- 
+2.43.0
+
