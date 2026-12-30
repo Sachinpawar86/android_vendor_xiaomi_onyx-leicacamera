@@ -1,0 +1,145 @@
+From a4774b4761711383ba08da59ddce1fe339871622 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Wed, 30 Dec 2026 14:44:29 +0000
+Subject: [PATCH 66/71] onyx-leicacamera: Bundle dial tick sound locally
+
+- Add number_picker_value_change.ogg from Onyx stock firmware under assets/sounds/.
+- Point MiuiCameraSound dial sound loader (B/c3) to sounds/number_picker_value_change.ogg instead of missing /system/media/audio/ui/NumberPickerValueChange.ogg, fixing soundId 8 loading and playing dial/zoom tick audio cleanly.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ assets/sounds/number_picker_value_change.ogg | Bin 0 -> 6445 bytes
+ smali/B/c3.smali                             |   2 +-
+ 2 files changed, 1 insertion(+), 1 deletion(-)
+ create mode 100644 assets/sounds/number_picker_value_change.ogg
+
+diff --git a/assets/sounds/number_picker_value_change.ogg b/assets/sounds/number_picker_value_change.ogg
+new file mode 100644
+index 0000000000000000000000000000000000000000..06657245a14df66a13a9d7361b22415201315dc5
+GIT binary patch
+literal 6445
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/smali/B/c3.smali b/smali/B/c3.smali
+index d157679d..63cf06f5 100644
+--- a/smali/B/c3.smali
++++ b/smali/B/c3.smali
+@@ -178,7 +178,7 @@
+ 
+     const-string/jumbo v3, "sounds/sound_shuter_delay_bee.ogg"
+ 
+-    const-string v4, "/system/media/audio/ui/NumberPickerValueChange.ogg"
++    const-string/jumbo v4, "sounds/number_picker_value_change.ogg"
+ 
+     const-string/jumbo v5, "sounds/audio_capture.ogg"
+ 
+-- 
+2.43.0
+
