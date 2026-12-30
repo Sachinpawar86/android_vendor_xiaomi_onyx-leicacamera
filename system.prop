@@ -5,9 +5,6 @@ ro.com.google.lens.oem_camera_package=com.android.camera
 persist.vendor.camera.privapp.list=com.android.camera,org.lineageos.aperture
 
 # MiuiCamera
-ro.miui.notch=1
-ro.miui.ui.version.name=V816
-ro.miui.ui.version.code=816
 ro.miui.build.region=global
 
 # Camera metadata FMQ (4 MiB)

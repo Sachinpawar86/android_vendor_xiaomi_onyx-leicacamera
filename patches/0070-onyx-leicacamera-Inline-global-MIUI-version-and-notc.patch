@@ -1,0 +1,472 @@
+From b0e51cd2f28ab696f0fa3236d9c76c80deb43300 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Wed, 30 Dec 2026 14:52:56 +0000
+Subject: [PATCH 70/71] onyx-leicacamera: Inline global MIUI version and notch
+ properties
+
+Replace runtime SystemProperties lookups for ro.miui.notch (1), ro.miui.ui.version.name (V816), and ro.miui.ui.version.code (816) directly in camera and bundled library smali so system.prop no longer needs global ro.miui.* properties.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/D/a.smali                               |  6 +-
+ smali/a1/d.smali                              |  6 +-
+ .../fragment/dialog/BaseDialogFragment.smali  |  6 +-
+ smali_classes2/X7/a$d.smali                   | 71 +------------------
+ smali_classes2/X7/a$h.smali                   | 49 +------------
+ smali_classes2/t0/d.smali                     |  6 +-
+ smali_classes3/E7/d.smali                     |  6 +-
+ smali_classes4/Lc/m$a.smali                   |  8 +--
+ smali_classes4/Lc/o$a.smali                   | 14 +---
+ smali_classes5/Le/U2.smali                    | 24 ++-----
+ .../com/xiaomi/onetrack/util/s.smali          |  6 +-
+ .../com/xiaomi/push/service/Q.smali           |  6 +-
+ .../app/AdaptRoundButtonDrawable.smali        |  6 +-
+ .../app/ButtonForegroundDrawable.smali        |  6 +-
+ smali_classes6/miuix/autodensity/h.smali      |  6 +-
+ smali_classes8/xcrash/i.smali                 |  6 +-
+ 16 files changed, 22 insertions(+), 210 deletions(-)
+
+diff --git a/smali/D/a.smali b/smali/D/a.smali
+index e4c3facc..0afa6834 100644
+--- a/smali/D/a.smali
++++ b/smali/D/a.smali
+@@ -16,11 +16,7 @@
+ 
+     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+ 
+-    const-string/jumbo v1, "ro.miui.ui.version.name"
+-
+-    invoke-static {v1}, LZb/f;->a(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v1
++    const-string/jumbo v1, "V816"
+ 
+     invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+ 
+diff --git a/smali/a1/d.smali b/smali/a1/d.smali
+index e2234dcc..8229a2cf 100644
+--- a/smali/a1/d.smali
++++ b/smali/a1/d.smali
+@@ -28,11 +28,7 @@
+ 
+     move-result-object v0
+ 
+-    const-string/jumbo v1, "ro.miui.ui.version.name"
+-
+-    invoke-static {v1, v0}, LZb/f;->b(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
++    const-string/jumbo v0, "V816"
+ 
+     invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+ 
+diff --git a/smali/com/android/camera/fragment/dialog/BaseDialogFragment.smali b/smali/com/android/camera/fragment/dialog/BaseDialogFragment.smali
+index 81c07da3..e4d8a973 100644
+--- a/smali/com/android/camera/fragment/dialog/BaseDialogFragment.smali
++++ b/smali/com/android/camera/fragment/dialog/BaseDialogFragment.smali
+@@ -227,11 +227,7 @@
+     :goto_0
+     sput-boolean v1, Lu5/a;->b:Z
+ 
+-    const-string/jumbo v1, "ro.miui.notch"
+-
+-    invoke-static {v1, v3}, LZb/f;->e(Ljava/lang/String;I)I
+-
+-    move-result v1
++    const/4 v1, 0x1
+ 
+     if-ne v1, v2, :cond_2
+ 
+diff --git a/smali_classes2/X7/a$d.smali b/smali_classes2/X7/a$d.smali
+index 41eeaff4..ff40d522 100644
+--- a/smali_classes2/X7/a$d.smali
++++ b/smali_classes2/X7/a$d.smali
+@@ -47,76 +47,9 @@
+ 
+ # virtual methods
+ .method public final invoke()Ljava/lang/Object;
+-    .locals 2
+-
+-    const-string p0, "ro.miui.ui.version.code"
+-
+-    :try_start_0
+-    const-string v0, "android.os.SystemProperties"
+-
+-    invoke-static {v0}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
+-
+-    move-result-object v0
+-
+-    const-class v1, Ljava/lang/String;
+-
+-    filled-new-array {v1}, [Ljava/lang/Class;
+-
+-    move-result-object v1
+-
+-    invoke-static {v0, v1}, LX7/c;->a(Ljava/lang/Class;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+-
+-    move-result-object v0
+-
+-    filled-new-array {p0}, [Ljava/lang/Object;
+-
+-    move-result-object p0
+-
+-    const/4 v1, 0x0
+-
+-    invoke-virtual {v0, v1, p0}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    move-result-object p0
+-
+-    const-string v0, "null cannot be cast to non-null type kotlin.String"
+-
+-    invoke-static {p0, v0}, Lkotlin/jvm/internal/k;->d(Ljava/lang/Object;Ljava/lang/String;)V
+-
+-    check-cast p0, Ljava/lang/String;
+-    :try_end_0
+-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+-
+-    goto :goto_0
+-
+-    :catchall_0
+-    move-exception p0
+-
+-    invoke-virtual {p0}, Ljava/lang/Throwable;->printStackTrace()V
+-
+-    const-string p0, ""
+-
+-    :goto_0
+-    invoke-virtual {p0}, Ljava/lang/String;->length()I
+-
+-    move-result p0
+-
+-    const/4 v0, 0x1
+-
+-    if-nez p0, :cond_0
+-
+-    move p0, v0
+-
+-    goto :goto_1
+-
+-    :cond_0
+-    const/4 p0, 0x0
+-
+-    :goto_1
+-    xor-int/2addr p0, v0
+-
+-    invoke-static {p0}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
++    .locals 0
+ 
+-    move-result-object p0
++    sget-object p0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+ 
+     return-object p0
+ .end method
+diff --git a/smali_classes2/X7/a$h.smali b/smali_classes2/X7/a$h.smali
+index 49c7bdb3..048200a8 100644
+--- a/smali_classes2/X7/a$h.smali
++++ b/smali_classes2/X7/a$h.smali
+@@ -47,54 +47,9 @@
+ 
+ # virtual methods
+ .method public final invoke()Ljava/lang/Object;
+-    .locals 2
+-
+-    const-string p0, "ro.miui.ui.version.name"
+-
+-    :try_start_0
+-    const-string v0, "android.os.SystemProperties"
+-
+-    invoke-static {v0}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
+-
+-    move-result-object v0
+-
+-    const-class v1, Ljava/lang/String;
+-
+-    filled-new-array {v1}, [Ljava/lang/Class;
+-
+-    move-result-object v1
+-
+-    invoke-static {v0, v1}, LX7/c;->a(Ljava/lang/Class;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+-
+-    move-result-object v0
+-
+-    filled-new-array {p0}, [Ljava/lang/Object;
+-
+-    move-result-object p0
+-
+-    const/4 v1, 0x0
+-
+-    invoke-virtual {v0, v1, p0}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+-
+-    move-result-object p0
+-
+-    const-string v0, "null cannot be cast to non-null type kotlin.String"
+-
+-    invoke-static {p0, v0}, Lkotlin/jvm/internal/k;->d(Ljava/lang/Object;Ljava/lang/String;)V
+-
+-    check-cast p0, Ljava/lang/String;
+-    :try_end_0
+-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+-
+-    goto :goto_0
+-
+-    :catchall_0
+-    move-exception p0
+-
+-    invoke-virtual {p0}, Ljava/lang/Throwable;->printStackTrace()V
++    .locals 0
+ 
+-    const-string p0, ""
++    const-string p0, "V816"
+ 
+-    :goto_0
+     return-object p0
+ .end method
+diff --git a/smali_classes2/t0/d.smali b/smali_classes2/t0/d.smali
+index efeb8e27..b20a98b3 100644
+--- a/smali_classes2/t0/d.smali
++++ b/smali_classes2/t0/d.smali
+@@ -1507,14 +1507,10 @@
+ 
+     if-nez v0, :cond_1
+ 
+-    const-string/jumbo v0, "ro.miui.notch"
++    const/4 v0, 0x1
+ 
+     const/4 v1, 0x0
+ 
+-    invoke-static {v0, v1}, LZb/f;->e(Ljava/lang/String;I)I
+-
+-    move-result v0
+-
+     const/4 v2, 0x1
+ 
+     if-ne v0, v2, :cond_0
+diff --git a/smali_classes3/E7/d.smali b/smali_classes3/E7/d.smali
+index 0a568ad4..6800a576 100644
+--- a/smali_classes3/E7/d.smali
++++ b/smali_classes3/E7/d.smali
+@@ -457,11 +457,7 @@
+ 
+     if-eqz v0, :cond_1
+ 
+-    const-string v0, "ro.miui.ui.version.code"
+-
+-    invoke-static {v0, v1}, Lmiuix/core/util/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
++    const-string v0, "816"
+ 
+     invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+ 
+diff --git a/smali_classes4/Lc/m$a.smali b/smali_classes4/Lc/m$a.smali
+index 8b0a8855..9b540f45 100644
+--- a/smali_classes4/Lc/m$a.smali
++++ b/smali_classes4/Lc/m$a.smali
+@@ -32,13 +32,7 @@
+     goto :goto_0
+ 
+     :cond_0
+-    const-string p0, "ro.miui.ui.version.code"
+-
+-    sget-object v0, LLc/a;->i:Ljava/lang/String;
+-
+-    invoke-static {p0, v0}, LLc/k;->a(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object p0
++    const-string p0, "816"
+ 
+     sput-object p0, LLc/a;->b:Ljava/lang/String;
+ 
+diff --git a/smali_classes4/Lc/o$a.smali b/smali_classes4/Lc/o$a.smali
+index b74e5a18..14c76a56 100644
+--- a/smali_classes4/Lc/o$a.smali
++++ b/smali_classes4/Lc/o$a.smali
+@@ -648,11 +648,7 @@
+     goto :goto_9
+ 
+     :cond_c
+-    const-string v1, "ro.miui.ui.version.name"
+-
+-    invoke-static {v1, v9}, LLc/k;->a(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v1
++    const-string v1, "V816"
+ 
+     sput-object v1, LLc/a;->c:Ljava/lang/String;
+ 
+@@ -713,13 +709,7 @@
+     goto :goto_a
+ 
+     :cond_f
+-    const-string v1, "ro.miui.ui.version.code"
+-
+-    sget-object v13, LLc/a;->i:Ljava/lang/String;
+-
+-    invoke-static {v1, v13}, LLc/k;->a(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v1
++    const-string v1, "816"
+ 
+     sput-object v1, LLc/a;->b:Ljava/lang/String;
+ 
+diff --git a/smali_classes5/Le/U2.smali b/smali_classes5/Le/U2.smali
+index 78571b88..f3959f30 100644
+--- a/smali_classes5/Le/U2.smali
++++ b/smali_classes5/Le/U2.smali
+@@ -19,11 +19,7 @@
+     if-nez v0, :cond_2
+ 
+     :try_start_0
+-    const-string v0, "ro.miui.ui.version.code"
+-
+-    invoke-static {v0}, LLe/U2;->e(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
++    const-string v0, "816"
+ 
+     invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+ 
+@@ -31,11 +27,7 @@
+ 
+     if-eqz v0, :cond_1
+ 
+-    const-string v0, "ro.miui.ui.version.name"
+-
+-    invoke-static {v0}, LLe/U2;->e(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
++    const-string v0, "V816"
+ 
+     invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+ 
+@@ -807,11 +799,7 @@
+ .method public static h()I
+     .locals 2
+ 
+-    const-string v0, "ro.miui.ui.version.code"
+-
+-    invoke-static {v0}, LLe/U2;->e(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
++    const-string v0, "816"
+ 
+     invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+ 
+@@ -1092,11 +1080,7 @@
+     const-string v0, ""
+ 
+     :try_start_0
+-    const-string v1, "ro.miui.ui.version.code"
+-
+-    invoke-static {v1, v0}, LCg/n;->e(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
++    const-string v0, "816"
+     :try_end_0
+     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+ 
+diff --git a/smali_classes6/com/xiaomi/onetrack/util/s.smali b/smali_classes6/com/xiaomi/onetrack/util/s.smali
+index 80c4b2a2..b899d4a2 100644
+--- a/smali_classes6/com/xiaomi/onetrack/util/s.smali
++++ b/smali_classes6/com/xiaomi/onetrack/util/s.smali
+@@ -571,11 +571,7 @@
+     return v0
+ 
+     :cond_0
+-    const-string v0, "ro.miui.ui.version.code"
+-
+-    invoke-static {v0}, Lcom/xiaomi/onetrack/util/s;->c(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v0
++    const-string v0, "816"
+ 
+     invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+ 
+diff --git a/smali_classes6/com/xiaomi/push/service/Q.smali b/smali_classes6/com/xiaomi/push/service/Q.smali
+index a9729e43..35714e9f 100644
+--- a/smali_classes6/com/xiaomi/push/service/Q.smali
++++ b/smali_classes6/com/xiaomi/push/service/Q.smali
+@@ -159,11 +159,7 @@
+ 
+     invoke-virtual {v3, v5, v4}, LLe/b3$a;->a(Ljava/lang/String;Ljava/lang/Object;)V
+ 
+-    const-string v4, "ro.miui.ui.version.name"
+-
+-    invoke-static {v4}, LLe/U2;->e(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v4
++    const-string v4, "V816"
+ 
+     const-string v5, "miui_vn"
+ 
+diff --git a/smali_classes6/miuix/appcompat/app/AdaptRoundButtonDrawable.smali b/smali_classes6/miuix/appcompat/app/AdaptRoundButtonDrawable.smali
+index d8ea5a8a..ced86cd3 100644
+--- a/smali_classes6/miuix/appcompat/app/AdaptRoundButtonDrawable.smali
++++ b/smali_classes6/miuix/appcompat/app/AdaptRoundButtonDrawable.smali
+@@ -102,11 +102,7 @@
+ 
+     if-ne p1, p2, :cond_1
+ 
+-    const-string p1, "ro.miui.ui.version.code"
+-
+-    invoke-static {p1, v1}, Lmiuix/core/util/SystemProperties;->getInt(Ljava/lang/String;I)I
+-
+-    move-result p1
++    const/16 p1, 0x330
+ 
+     sput p1, LE7/d;->b:I
+ 
+diff --git a/smali_classes6/miuix/appcompat/app/ButtonForegroundDrawable.smali b/smali_classes6/miuix/appcompat/app/ButtonForegroundDrawable.smali
+index 195dcf35..354a2e6f 100644
+--- a/smali_classes6/miuix/appcompat/app/ButtonForegroundDrawable.smali
++++ b/smali_classes6/miuix/appcompat/app/ButtonForegroundDrawable.smali
+@@ -82,11 +82,7 @@
+ 
+     if-ne p3, v0, :cond_1
+ 
+-    const-string p3, "ro.miui.ui.version.code"
+-
+-    invoke-static {p3, p2}, Lmiuix/core/util/SystemProperties;->getInt(Ljava/lang/String;I)I
+-
+-    move-result p2
++    const/16 p2, 0x330
+ 
+     sput p2, LE7/d;->b:I
+ 
+diff --git a/smali_classes6/miuix/autodensity/h.smali b/smali_classes6/miuix/autodensity/h.smali
+index 934ff08f..e9a78034 100644
+--- a/smali_classes6/miuix/autodensity/h.smali
++++ b/smali_classes6/miuix/autodensity/h.smali
+@@ -1197,11 +1197,7 @@
+ 
+     if-ne v15, v10, :cond_1d
+ 
+-    const-string v15, "ro.miui.ui.version.code"
+-
+-    invoke-static {v15, v7}, Lmiuix/core/util/SystemProperties;->getInt(Ljava/lang/String;I)I
+-
+-    move-result v15
++    const/16 v15, 0x330
+ 
+     sput v15, LE7/d;->b:I
+ 
+diff --git a/smali_classes8/xcrash/i.smali b/smali_classes8/xcrash/i.smali
+index 4c69f5e6..72763831 100644
+--- a/smali_classes8/xcrash/i.smali
++++ b/smali_classes8/xcrash/i.smali
+@@ -727,11 +727,7 @@
+     goto/16 :goto_1
+ 
+     :cond_0
+-    const-string v1, "ro.miui.ui.version.name"
+-
+-    invoke-static {v1}, Lxcrash/i$b;->a(Ljava/lang/String;)Ljava/lang/String;
+-
+-    move-result-object v1
++    const-string v1, "V816"
+ 
+     invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+ 
+-- 
+2.43.0
+
