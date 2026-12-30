@@ -1,0 +1,668 @@
+From ab998c838821ec8a97a72198b7a63f0707cedf6f Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Wed, 30 Dec 2026 12:42:54 +0000
+Subject: [PATCH 65/65] onyx-leicacamera: Make QR code scanning work without
+ Xiaomi Scanner
+
+The camera decodes QR codes locally via the bundled ML Kit barcode
+scanner and libbarhopper_v3.so, but disables the toggle and relies on
+com.xiaomi.scanner to display results.
+
+- Drop the com.xiaomi.scanner install gate in ComponentGlobalQRCode so
+  QR scanning stays enabled in Photo mode on non-managed profiles.
+- Rename pref_scan_qrcode_key to pref_scan_qrcode_enabled_key across all
+  readers, SmartGuideFragment, and CameraCapturePreferenceFragment
+  (updating their .sparse-switch String.hashCode() case from -0x609904ec
+  to -0x7e4157ea), and remove the Install Scanner prompt and forced
+  uncheck so the setting remains enabled for existing users.
+- Add com.android.camera.QrCodeResultHandler and invoke it from d1/f
+  when com.xiaomi.scanner is absent: launch
+  org.lineageos.aperture.action.SHOW_QR_RESULT first, then open http(s)
+  URLs with ACTION_VIEW + CATEGORY_BROWSABLE, or show a Miuix AlertDialog
+  offering Copy (ClipboardManager), Share (ACTION_SEND chooser), and Cancel.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/B/k3.smali                              |   2 +-
+ smali/L4/u.smali                              |   2 +-
+ smali/L4/v.smali                              |   2 +-
+ .../android/camera/QrCodeResultHandler.smali  | 285 ++++++++++++++++++
+ .../CameraCapturePreferenceFragment.smali     |  74 +----
+ .../settings/capture/SmartGuideFragment.smali |  76 +----
+ smali_classes2/d1/f.smali                     |  13 +
+ smali_classes2/x2/a.smali                     |   2 +-
+ smali_classes5/Ca/a.smali                     |  29 +-
+ 9 files changed, 307 insertions(+), 178 deletions(-)
+ create mode 100644 smali_classes2/com/android/camera/QrCodeResultHandler.smali
+
+diff --git a/smali/B/k3.smali b/smali/B/k3.smali
+index 7944ccaa..ef341733 100644
+--- a/smali/B/k3.smali
++++ b/smali/B/k3.smali
+@@ -192,7 +192,7 @@
+ 
+     sget-object p1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+ 
+-    const-string v1, "pref_scan_qrcode_key"
++    const-string v1, "pref_scan_qrcode_enabled_key"
+ 
+     invoke-virtual {p0, p1, v1}, LZ9/b;->a(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;
+ 
+diff --git a/smali/L4/u.smali b/smali/L4/u.smali
+index a974efaa..b458d2c4 100644
+--- a/smali/L4/u.smali
++++ b/smali/L4/u.smali
+@@ -113,7 +113,7 @@
+ 
+     sget-object p1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+ 
+-    const-string v0, "pref_scan_qrcode_key"
++    const-string v0, "pref_scan_qrcode_enabled_key"
+ 
+     invoke-virtual {p0, p1, v0}, LZ9/b;->a(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;
+ 
+diff --git a/smali/L4/v.smali b/smali/L4/v.smali
+index 33358f0b..43dd1bca 100644
+--- a/smali/L4/v.smali
++++ b/smali/L4/v.smali
+@@ -220,7 +220,7 @@
+ 
+     const-string v4, "attr_scan_qrcode"
+ 
+-    const-string v5, "pref_scan_qrcode_key"
++    const-string v5, "pref_scan_qrcode_enabled_key"
+ 
+     invoke-direct {v2, v5, v4, v3}, LL4/e;-><init>(Ljava/lang/String;Ljava/lang/String;Lxf/a;)V
+ 
+diff --git a/smali_classes2/com/android/camera/QrCodeResultHandler.smali b/smali_classes2/com/android/camera/QrCodeResultHandler.smali
+new file mode 100644
+index 00000000..02256c7f
+--- /dev/null
++++ b/smali_classes2/com/android/camera/QrCodeResultHandler.smali
+@@ -0,0 +1,285 @@
++.class public final Lcom/android/camera/QrCodeResultHandler;
++.super Ljava/lang/Object;
++
++# interfaces
++.implements Ljava/lang/Runnable;
++
++
++# instance fields
++.field private final mActivity:Landroid/app/Activity;
++
++.field private final mShare:Z
++
++.field private final mText:Ljava/lang/String;
++
++
++# direct methods
++.method private constructor <init>(Landroid/app/Activity;Ljava/lang/String;Z)V
++    .locals 0
++
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++
++    iput-object p1, p0, Lcom/android/camera/QrCodeResultHandler;->mActivity:Landroid/app/Activity;
++
++    iput-object p2, p0, Lcom/android/camera/QrCodeResultHandler;->mText:Ljava/lang/String;
++
++    iput-boolean p3, p0, Lcom/android/camera/QrCodeResultHandler;->mShare:Z
++
++    return-void
++.end method
++
++.method public static handle(Landroid/app/Activity;Ljava/lang/String;)V
++    .locals 1
++
++    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->showQrResult(Landroid/app/Activity;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-nez v0, :cond_0
++
++    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->openLink(Landroid/app/Activity;Ljava/lang/String;)Z
++
++    move-result v0
++
++    if-nez v0, :cond_0
++
++    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->showText(Landroid/app/Activity;Ljava/lang/String;)V
++
++    :cond_0
++    return-void
++.end method
++
++.method private static showQrResult(Landroid/app/Activity;Ljava/lang/String;)Z
++    .locals 2
++
++    new-instance v0, Landroid/content/Intent;
++
++    const-string v1, "org.lineageos.aperture.action.SHOW_QR_RESULT"
++
++    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
++
++    const-string v1, "android.intent.extra.TEXT"
++
++    invoke-virtual {v0, v1, p1}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
++
++    invoke-static {p0, v0}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    move-result v0
++
++    return v0
++.end method
++
++.method private static openLink(Landroid/app/Activity;Ljava/lang/String;)Z
++    .locals 4
++
++    invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
++
++    move-result-object v0
++
++    invoke-static {v0}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/net/Uri;->normalizeScheme()Landroid/net/Uri;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/net/Uri;->getScheme()Ljava/lang/String;
++
++    move-result-object v1
++
++    const-string v2, "https"
++
++    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-nez v2, :cond_0
++
++    const-string v2, "http"
++
++    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v2
++
++    if-eqz v2, :cond_1
++
++    :cond_0
++    invoke-virtual {v0}, Landroid/net/Uri;->getHost()Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v1
++
++    if-nez v1, :cond_1
++
++    new-instance v1, Landroid/content/Intent;
++
++    const-string v2, "android.intent.action.VIEW"
++
++    invoke-direct {v1, v2, v0}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
++
++    const-string v2, "android.intent.category.BROWSABLE"
++
++    invoke-virtual {v1, v2}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
++
++    invoke-static {p0, v1}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    move-result v0
++
++    return v0
++
++    :cond_1
++    const/4 v0, 0x0
++
++    return v0
++.end method
++
++.method private static showText(Landroid/app/Activity;Ljava/lang/String;)V
++    .locals 10
++
++    move-object v0, p0
++
++    const v2, 0x7f140f9f    # @string/gs8 ("View QR code details")
++
++    invoke-virtual {p0, v2}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
++
++    move-result-object v1
++
++    move-object v2, p1
++
++    const v4, 0x7f140529    # @string/fk3 ("Copy")
++
++    invoke-virtual {p0, v4}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
++
++    move-result-object v3
++
++    new-instance v4, Lcom/android/camera/QrCodeResultHandler;
++
++    const/4 v9, 0x0
++
++    invoke-direct {v4, p0, p1, v9}, Lcom/android/camera/QrCodeResultHandler;-><init>(Landroid/app/Activity;Ljava/lang/String;Z)V
++
++    const v6, 0x7f140fad    # @string/gsg ("Share")
++
++    invoke-virtual {p0, v6}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
++
++    move-result-object v5
++
++    new-instance v6, Lcom/android/camera/QrCodeResultHandler;
++
++    const/4 v9, 0x1
++
++    invoke-direct {v6, p0, p1, v9}, Lcom/android/camera/QrCodeResultHandler;-><init>(Landroid/app/Activity;Ljava/lang/String;Z)V
++
++    const/high16 v8, 0x1040000    # android.R.string.cancel
++
++    invoke-virtual {p0, v8}, Landroid/app/Activity;->getString(I)Ljava/lang/String;
++
++    move-result-object v7
++
++    const/4 v8, 0x0
++
++    invoke-static/range {v0 .. v8}, Lac/w;->b(Landroid/content/Context;Ljava/lang/String;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/Runnable;Ljava/lang/CharSequence;Ljava/lang/Runnable;Ljava/lang/CharSequence;Ljava/lang/Runnable;)Lmiuix/appcompat/app/AlertDialog;
++
++    return-void
++.end method
++
++.method private static start(Landroid/app/Activity;Landroid/content/Intent;)Z
++    .locals 3
++
++    :try_start_0
++    invoke-virtual {p0, p1}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
++    :try_end_0
++    .catch Landroid/content/ActivityNotFoundException; {:try_start_0 .. :try_end_0} :catch_0
++
++    instance-of v0, p0, Lcom/android/camera/ActivityBase;
++
++    if-eqz v0, :cond_0
++
++    check-cast p0, Lcom/android/camera/ActivityBase;
++
++    sget-object v0, LO9/c;->g:LO9/c;
++
++    invoke-virtual {p0, v0}, Lcom/android/camera/ActivityBase;->Zb(LO9/c;)V
++
++    :cond_0
++    const/4 v0, 0x1
++
++    return v0
++
++    :catch_0
++    move-exception v0
++
++    const-string v1, "QrCodeResultHandler"
++
++    const-string v2, "No activity to handle QR code result"
++
++    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
++
++    const/4 v0, 0x0
++
++    return v0
++.end method
++
++
++# virtual methods
++.method public run()V
++    .locals 4
++
++    iget-object v0, p0, Lcom/android/camera/QrCodeResultHandler;->mActivity:Landroid/app/Activity;
++
++    iget-object v1, p0, Lcom/android/camera/QrCodeResultHandler;->mText:Ljava/lang/String;
++
++    iget-boolean v2, p0, Lcom/android/camera/QrCodeResultHandler;->mShare:Z
++
++    if-eqz v2, :cond_0
++
++    new-instance v2, Landroid/content/Intent;
++
++    const-string v3, "android.intent.action.SEND"
++
++    invoke-direct {v2, v3}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
++
++    const-string v3, "text/plain"
++
++    invoke-virtual {v2, v3}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
++
++    const-string v3, "android.intent.extra.TEXT"
++
++    invoke-virtual {v2, v3, v1}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
++
++    const/4 v1, 0x0
++
++    invoke-static {v2, v1}, Landroid/content/Intent;->createChooser(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;
++
++    move-result-object v1
++
++    invoke-static {v0, v1}, Lcom/android/camera/QrCodeResultHandler;->start(Landroid/app/Activity;Landroid/content/Intent;)Z
++
++    return-void
++
++    :cond_0
++    const-class v2, Landroid/content/ClipboardManager;
++
++    invoke-virtual {v0, v2}, Landroid/app/Activity;->getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    check-cast v0, Landroid/content/ClipboardManager;
++
++    if-eqz v0, :cond_1
++
++    const/4 v2, 0x0
++
++    invoke-static {v2, v1}, Landroid/content/ClipData;->newPlainText(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;
++
++    move-result-object v1
++
++    invoke-virtual {v0, v1}, Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V
++
++    :cond_1
++    return-void
++.end method
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+index 611882e2..e33aa03b 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraCapturePreferenceFragment.smali
+@@ -677,7 +677,7 @@
+     goto :goto_0
+ 
+     :sswitch_2
+-    const-string v3, "pref_scan_qrcode_key"
++    const-string v3, "pref_scan_qrcode_enabled_key"
+ 
+     invoke-virtual {v0, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+ 
+@@ -722,20 +722,6 @@
+     goto :goto_1
+ 
+     :pswitch_2
+-    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+-
+-    invoke-virtual {v0, p2}, Ljava/lang/Boolean;->equals(Ljava/lang/Object;)Z
+-
+-    move-result v0
+-
+-    if-eqz v0, :cond_4
+-
+-    iget-object v0, p0, Lcom/android/camera/fragment/settings/CameraCapturePreferenceFragment;->d0:LCa/j;
+-
+-    if-eqz v0, :cond_4
+-
+-    invoke-virtual {v0}, LCa/j;->a()V
+-
+     :cond_4
+     :goto_1
+     invoke-super {p0, p1, p2}, Lcom/android/camera/fragment/settings/CameraPreferenceFragment;->onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z
+@@ -744,7 +730,7 @@
+ 
+     :sswitch_data_0
+     .sparse-switch
+-        -0x609904ec -> :sswitch_2
++        -0x7e4157ea -> :sswitch_2
+         0x6367e7e3 -> :sswitch_1
+         0x72a2bd0d -> :sswitch_0
+     .end sparse-switch
+@@ -832,62 +818,6 @@
+ 
+     invoke-virtual {v4, v5}, Ljava/util/ArrayList;->forEach(Ljava/util/function/Consumer;)V
+ 
+-    iget-object v4, p0, Lcom/android/camera/fragment/settings/CameraCapturePreferenceFragment;->d0:LCa/j;
+-
+-    if-nez v4, :cond_2
+-
+-    new-instance v4, LCa/j;
+-
+-    iget-object v5, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->w:Landroidx/preference/PreferenceScreen;
+-
+-    const-string v6, "pref_scan_qrcode_key"
+-
+-    invoke-virtual {v5, v6}, Landroidx/preference/PreferenceGroup;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object v5
+-
+-    check-cast v5, Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-direct {v4, v5}, LCa/j;-><init>(Landroidx/preference/CheckBoxPreference;)V
+-
+-    iput-object v4, p0, Lcom/android/camera/fragment/settings/CameraCapturePreferenceFragment;->d0:LCa/j;
+-
+-    :cond_2
+-    iget-object v4, p0, Lcom/android/camera/fragment/settings/CameraCapturePreferenceFragment;->d0:LCa/j;
+-
+-    iget-object v4, v4, LCa/j;->a:Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-virtual {v4}, Landroidx/preference/Preference;->getContext()Landroid/content/Context;
+-
+-    move-result-object v5
+-
+-    const-string v6, "getContext(...)"
+-
+-    invoke-static {v5, v6}, Lkotlin/jvm/internal/k;->e(Ljava/lang/Object;Ljava/lang/String;)V
+-
+-    const-string v6, "com.xiaomi.scanner"
+-
+-    invoke-static {v5, v6}, LE7/b;->s(Landroid/content/Context;Ljava/lang/String;)Z
+-
+-    move-result v5
+-
+-    if-nez v5, :cond_4
+-
+-    sget-boolean v5, Lv7/c;->m:Z
+-
+-    if-eqz v5, :cond_3
+-
+-    invoke-static {}, Lu6/g;->c()Z
+-
+-    move-result v5
+-
+-    if-eqz v5, :cond_3
+-
+-    goto :goto_0
+-
+-    :cond_3
+-    invoke-virtual {v4, v10}, Landroidx/preference/TwoStatePreference;->setChecked(Z)V
+-
+     :cond_4
+     :goto_0
+     iget-object v4, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->x:Lv2/f;
+diff --git a/smali_classes2/com/android/camera/fragment/settings/capture/SmartGuideFragment.smali b/smali_classes2/com/android/camera/fragment/settings/capture/SmartGuideFragment.smali
+index 5edd502d..75c4e3df 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/capture/SmartGuideFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/capture/SmartGuideFragment.smali
+@@ -115,7 +115,7 @@
+     goto :goto_0
+ 
+     :sswitch_2
+-    const-string v4, "pref_scan_qrcode_key"
++    const-string v4, "pref_scan_qrcode_enabled_key"
+ 
+     invoke-virtual {v1, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+ 
+@@ -243,20 +243,6 @@
+     goto :goto_1
+ 
+     :pswitch_2
+-    sget-object v1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+-
+-    invoke-virtual {v1, p2}, Ljava/lang/Boolean;->equals(Ljava/lang/Object;)Z
+-
+-    move-result v1
+-
+-    if-eqz v1, :cond_4
+-
+-    iget-object v1, p0, Lcom/android/camera/fragment/settings/capture/SmartGuideFragment;->Q:LCa/j;
+-
+-    if-eqz v1, :cond_4
+-
+-    invoke-virtual {v1}, LCa/j;->a()V
+-
+     :cond_4
+     :goto_1
+     invoke-virtual {p1}, Landroidx/preference/Preference;->getKey()Ljava/lang/String;
+@@ -271,7 +257,7 @@
+ 
+     :sswitch_data_0
+     .sparse-switch
+-        -0x609904ec -> :sswitch_2
++        -0x7e4157ea -> :sswitch_2
+         -0x134c9990 -> :sswitch_1
+         0xfc126a2 -> :sswitch_0
+     .end sparse-switch
+@@ -327,64 +313,6 @@
+     goto :goto_0
+ 
+     :cond_0
+-    iget-object v0, p0, Lcom/android/camera/fragment/settings/capture/SmartGuideFragment;->Q:LCa/j;
+-
+-    if-nez v0, :cond_1
+-
+-    new-instance v0, LCa/j;
+-
+-    iget-object v2, p0, Lcom/android/camera/fragment/settings/BasePreferenceFragment;->w:Landroidx/preference/PreferenceScreen;
+-
+-    const-string v3, "pref_scan_qrcode_key"
+-
+-    invoke-virtual {v2, v3}, Landroidx/preference/PreferenceGroup;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;
+-
+-    move-result-object v2
+-
+-    check-cast v2, Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-direct {v0, v2}, LCa/j;-><init>(Landroidx/preference/CheckBoxPreference;)V
+-
+-    iput-object v0, p0, Lcom/android/camera/fragment/settings/capture/SmartGuideFragment;->Q:LCa/j;
+-
+-    :cond_1
+-    iget-object p0, p0, Lcom/android/camera/fragment/settings/capture/SmartGuideFragment;->Q:LCa/j;
+-
+-    iget-object p0, p0, LCa/j;->a:Landroidx/preference/CheckBoxPreference;
+-
+-    invoke-virtual {p0}, Landroidx/preference/Preference;->getContext()Landroid/content/Context;
+-
+-    move-result-object v0
+-
+-    const-string v2, "getContext(...)"
+-
+-    invoke-static {v0, v2}, Lkotlin/jvm/internal/k;->e(Ljava/lang/Object;Ljava/lang/String;)V
+-
+-    const-string v2, "com.xiaomi.scanner"
+-
+-    invoke-static {v0, v2}, LE7/b;->s(Landroid/content/Context;Ljava/lang/String;)Z
+-
+-    move-result v0
+-
+-    if-nez v0, :cond_3
+-
+-    sget-boolean v0, Lv7/c;->m:Z
+-
+-    if-eqz v0, :cond_2
+-
+-    invoke-static {}, Lu6/g;->c()Z
+-
+-    move-result v0
+-
+-    if-eqz v0, :cond_2
+-
+-    goto :goto_1
+-
+-    :cond_2
+-    invoke-virtual {p0, v1}, Landroidx/preference/TwoStatePreference;->setChecked(Z)V
+-
+-    :cond_3
+-    :goto_1
+     return-void
+ .end method
+ 
+diff --git a/smali_classes2/d1/f.smali b/smali_classes2/d1/f.smali
+index 9ade6549..e81a430a 100644
+--- a/smali_classes2/d1/f.smali
++++ b/smali_classes2/d1/f.smali
+@@ -69,6 +69,19 @@
+ 
+     invoke-static {p1, v1}, Lkotlin/jvm/internal/k;->f(Ljava/lang/Object;Ljava/lang/String;)V
+ 
++    const-string v1, "com.xiaomi.scanner"
++
++    invoke-static {p0, v1}, LE7/b;->s(Landroid/content/Context;Ljava/lang/String;)Z
++
++    move-result v1
++
++    if-nez v1, :cond_scanner
++
++    invoke-static {p0, p1}, Lcom/android/camera/QrCodeResultHandler;->handle(Landroid/app/Activity;Ljava/lang/String;)V
++
++    goto :goto_0
++
++    :cond_scanner
+     new-instance v1, Landroid/content/Intent;
+ 
+     const-string v2, "com.xiaomi.scanner.receiver.senderbarcodescanner"
+diff --git a/smali_classes2/x2/a.smali b/smali_classes2/x2/a.smali
+index cdc64029..0c66fcbd 100644
+--- a/smali_classes2/x2/a.smali
++++ b/smali_classes2/x2/a.smali
+@@ -361,7 +361,7 @@
+ 
+     const v5, 0x7f140e63
+ 
+-    const-string v6, "pref_scan_qrcode_key"
++    const-string v6, "pref_scan_qrcode_enabled_key"
+ 
+     const v7, 0x7f140e64
+ 
+diff --git a/smali_classes5/Ca/a.smali b/smali_classes5/Ca/a.smali
+index e5033438..18d904b0 100644
+--- a/smali_classes5/Ca/a.smali
++++ b/smali_classes5/Ca/a.smali
+@@ -19,33 +19,6 @@
+ 
+     invoke-static {p1, v0}, Lkotlin/jvm/internal/k;->f(Ljava/lang/Object;Ljava/lang/String;)V
+ 
+-    invoke-static {}, Lcom/xiaomi/camera/basic/Global;->getContext()Landroid/content/Context;
+-
+-    move-result-object v0
+-
+-    const-string v1, "getContext(...)"
+-
+-    invoke-static {v0, v1}, Lkotlin/jvm/internal/k;->e(Ljava/lang/Object;Ljava/lang/String;)V
+-
+-    const-string v1, "com.xiaomi.scanner"
+-
+-    invoke-static {v0, v1}, LE7/b;->s(Landroid/content/Context;Ljava/lang/String;)Z
+-
+-    move-result v0
+-
+-    if-nez v0, :cond_0
+-
+-    sget-boolean v0, Lv7/c;->m:Z
+-
+-    if-eqz v0, :cond_1
+-
+-    invoke-static {}, Lu6/g;->c()Z
+-
+-    move-result v0
+-
+-    if-eqz v0, :cond_1
+-
+-    :cond_0
+     sget-boolean v0, Lv7/b;->i:Z
+ 
+     sget-object v0, Lv7/b$b;->a:Lv7/b;
+@@ -148,7 +121,7 @@
+ .method public final getKey(I)Ljava/lang/String;
+     .locals 0
+ 
+-    const-string p0, "pref_scan_qrcode_key"
++    const-string p0, "pref_scan_qrcode_enabled_key"
+ 
+     return-object p0
+ .end method
+-- 
+2.43.0
+
