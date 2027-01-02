@@ -1,0 +1,106 @@
+From 47a6d018871a8f4f46c8358298cb762f07453ca3 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 2 Jan 2027 03:36:33 +0000
+Subject: [PATCH 75/75] onyx-leicacamera: Raise HIGH JPEG quality to 100 and
+ smooth zoom curve
+
+Set EncodingQuality HIGH (B/D2) to 100/100 alongside SUPER, and upgrade non-SmoothZoom lens transitions in FragmentZoomToggle and FragmentZoomPanel from LinearInterpolator (100-150ms) to DecelerateInterpolator(2.0f) over 340ms.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/B/D2.smali                                       |  4 ++--
+ .../camera/fragment/dual/FragmentZoomPanel.smali       | 10 ++++++----
+ .../camera/fragment/dual/FragmentZoomToggle.smali      | 10 ++++++----
+ 3 files changed, 14 insertions(+), 10 deletions(-)
+
+diff --git a/smali/B/D2.smali b/smali/B/D2.smali
+index 2d187844..000ab476 100644
+--- a/smali/B/D2.smali
++++ b/smali/B/D2.smali
+@@ -74,9 +74,9 @@
+ 
+     const/4 v5, 0x2
+ 
+-    const/16 v6, 0x60
++    const/16 v6, 0x64
+ 
+-    const/16 v7, 0x5f
++    const/16 v7, 0x64
+ 
+     invoke-direct {v3, v4, v5, v6, v7}, LB/D2;-><init>(Ljava/lang/String;III)V
+ 
+diff --git a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali
+index db8587ee..63c3d10f 100644
+--- a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali
++++ b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomPanel.smali
+@@ -999,9 +999,11 @@
+ 
+     invoke-direct {v0}, Landroid/animation/ValueAnimator;-><init>()V
+ 
+-    new-instance v1, Landroid/view/animation/LinearInterpolator;
++    new-instance v1, Landroid/view/animation/DecelerateInterpolator;
+ 
+-    invoke-direct {v1}, Landroid/view/animation/LinearInterpolator;-><init>()V
++    const/high16 v2, 0x40000000    # 2.0f
++
++    invoke-direct {v1, v2}, Landroid/view/animation/DecelerateInterpolator;-><init>(F)V
+ 
+     invoke-virtual {v0, v1}, Landroid/animation/ValueAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)V
+ 
+@@ -1082,7 +1084,7 @@
+     :cond_2
+     iget-object v0, p0, Lcom/android/camera/fragment/dual/FragmentZoomPanel;->p:Landroid/animation/ValueAnimator;
+ 
+-    const-wide/16 v1, 0x64
++    const-wide/16 v1, 0x154
+ 
+     invoke-virtual {v0, v1, v2}, Landroid/animation/ValueAnimator;->setDuration(J)Landroid/animation/ValueAnimator;
+ 
+@@ -1100,7 +1102,7 @@
+     :goto_1
+     iget-object v0, p0, Lcom/android/camera/fragment/dual/FragmentZoomPanel;->p:Landroid/animation/ValueAnimator;
+ 
+-    const-wide/16 v1, 0x96
++    const-wide/16 v1, 0x154
+ 
+     invoke-virtual {v0, v1, v2}, Landroid/animation/ValueAnimator;->setDuration(J)Landroid/animation/ValueAnimator;
+ 
+diff --git a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali
+index 6163caf3..7babb70b 100644
+--- a/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali
++++ b/smali_classes2/com/android/camera/fragment/dual/FragmentZoomToggle.smali
+@@ -4441,9 +4441,11 @@
+ 
+     invoke-direct {v0}, Landroid/animation/ValueAnimator;-><init>()V
+ 
+-    new-instance v1, Landroid/view/animation/LinearInterpolator;
++    new-instance v1, Landroid/view/animation/DecelerateInterpolator;
+ 
+-    invoke-direct {v1}, Landroid/view/animation/LinearInterpolator;-><init>()V
++    const/high16 v2, 0x40000000    # 2.0f
++
++    invoke-direct {v1, v2}, Landroid/view/animation/DecelerateInterpolator;-><init>(F)V
+ 
+     invoke-virtual {v0, v1}, Landroid/animation/ValueAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)V
+ 
+@@ -4524,7 +4526,7 @@
+     :cond_2
+     iget-object v0, p0, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->f:Landroid/animation/ValueAnimator;
+ 
+-    const-wide/16 v1, 0x64
++    const-wide/16 v1, 0x154
+ 
+     invoke-virtual {v0, v1, v2}, Landroid/animation/ValueAnimator;->setDuration(J)Landroid/animation/ValueAnimator;
+ 
+@@ -4542,7 +4544,7 @@
+     :goto_1
+     iget-object v0, p0, Lcom/android/camera/fragment/dual/FragmentZoomToggle;->f:Landroid/animation/ValueAnimator;
+ 
+-    const-wide/16 v1, 0x96
++    const-wide/16 v1, 0x154
+ 
+     invoke-virtual {v0, v1, v2}, Landroid/animation/ValueAnimator;->setDuration(J)Landroid/animation/ValueAnimator;
+ 
+-- 
+2.43.0
+
