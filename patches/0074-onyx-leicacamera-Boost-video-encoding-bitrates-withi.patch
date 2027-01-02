@@ -1,0 +1,90 @@
+From 46446d16ccc6a383c7a4de773ddc7f481f4c21f3 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 2 Jan 2027 03:36:33 +0000
+Subject: [PATCH 74/75] onyx-leicacamera: Boost video encoding bitrates within
+ 160 Mbps hardware limit
+
+Raise fallback/HEVC bitrate targets in video/D (1080p24/30 -> 50 Mbps, 1080p60 -> 75 Mbps, 4K24/30/60 -> 160 Mbps) and enforce a safe 60/160 Mbps floor in MediaRecorder setup (yb/x.o) matched to Onyx Tuna hardware encoder limits (160 Mbps max in media_codecs_tuna_v0.xml).
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ .../com/android/camera/module/video/D.smali      | 14 +++++++++++---
+ smali_classes5/yb/x.smali                        | 16 ++++++++++++++++
+ 2 files changed, 27 insertions(+), 3 deletions(-)
+
+diff --git a/smali_classes2/com/android/camera/module/video/D.smali b/smali_classes2/com/android/camera/module/video/D.smali
+index b90c6cf7..8b95a1c2 100644
+--- a/smali_classes2/com/android/camera/module/video/D.smali
++++ b/smali_classes2/com/android/camera/module/video/D.smali
+@@ -136,17 +136,21 @@
+ 
+     invoke-virtual {v0, v2, v1}, Ljava/util/AbstractMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+ 
+-    const v1, 0x2160ec0
++    const v1, 0x2faf080
+ 
+     invoke-static {v1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+ 
+     move-result-object v1
+ 
++    const-string v2, "1920x1080:24"
++
++    invoke-virtual {v0, v2, v1}, Ljava/util/AbstractMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
++
+     const-string v2, "1920x1080:30"
+ 
+     invoke-virtual {v0, v2, v1}, Ljava/util/AbstractMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+ 
+-    const v1, 0x3473bc0
++    const v1, 0x47868c0
+ 
+     invoke-static {v1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+ 
+@@ -156,12 +160,16 @@
+ 
+     invoke-virtual {v0, v2, v1}, Ljava/util/AbstractMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+ 
+-    const v1, 0x4c4b400
++    const v1, 0x9896800
+ 
+     invoke-static {v1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+ 
+     move-result-object v1
+ 
++    const-string v2, "3840x2160:24"
++
++    invoke-virtual {v0, v2, v1}, Ljava/util/AbstractMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
++
+     const-string v2, "3840x2160:30"
+ 
+     invoke-virtual {v0, v2, v1}, Ljava/util/AbstractMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+diff --git a/smali_classes5/yb/x.smali b/smali_classes5/yb/x.smali
+index ef44554d..441fe5e4 100644
+--- a/smali_classes5/yb/x.smali
++++ b/smali_classes5/yb/x.smali
+@@ -280,6 +280,22 @@
+ 
+     if-eq v6, v5, :cond_5
+ 
++    const v7, 0x2625a00
++
++    if-lt v6, v7, :cond_lg_br_mid
++
++    const v6, 0x9896800
++
++    goto :goto_lg_br_set
++
++    :cond_lg_br_mid
++    const v7, 0xe4e1c0
++
++    if-lt v6, v7, :goto_lg_br_set
++
++    const v6, 0x3938700
++
++    :goto_lg_br_set
+     invoke-virtual {p0, v6}, Landroid/media/MediaRecorder;->setVideoEncodingBitRate(I)V
+ 
+     :cond_5
+-- 
+2.43.0
+
