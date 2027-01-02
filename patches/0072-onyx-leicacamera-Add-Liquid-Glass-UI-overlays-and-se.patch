@@ -1,0 +1,3118 @@
+From 1b96c6f64007c546a1764747b39b1b1b28394450 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 2 Jan 2027 03:36:32 +0000
+Subject: [PATCH 72/75] onyx-leicacamera: Add Liquid Glass UI overlays and
+ settings toggle
+
+Port a native Liquid Glass surface system (LiquidGlassDrawable and LiquidGlassHelper in smali_classes9) adapted for Onyx:
+- Smoked frosted translucent glass panels with upper specular sheen, dual-tone luminous rim, subtle inner micro-bevel, Monet accent tint blending when Dynamic colors are enabled, and StateListAnimator press spring feedback.
+- Style the zoom toggle capsule and selected lens orb (MiThemeOperationZoomInterface), bottom floating shortcut pills (MiThemeOperationNewTopMenu), floating top/sheet menus (ShapeBackGroundView), top menu indicator pill (MenuIndicatorView), and QR preview bubble (QrCodeHint).
+- Expose a live Liquid Glass UI switch (pref_liquid_glass_key, enabled by default) under Settings -> General -> Customization with clean stock fallback when disabled.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/com/android/camera/data/data/s.smali    |   54 +
+ .../com/android/camera/QrCodeHint.smali       |    2 +
+ .../CameraCommonPreferenceFragment.smali      |   88 +
+ .../camera/ui/ShapeBackGroundView.smali       |   13 +
+ .../common/MiThemeOperationNewTopMenu.smali   |    2 +-
+ .../MiThemeOperationZoomInterface.smali       |   21 +
+ .../custom/mm/top/MenuIndicatorView.smali     |    8 +
+ .../leicamod/patch/LiquidGlassDrawable.smali  | 1170 +++++++++++++
+ .../leicamod/patch/LiquidGlassHelper$1.smali  |   59 +
+ .../leicamod/patch/LiquidGlassHelper.smali    | 1536 +++++++++++++++++
+ 10 files changed, 2952 insertions(+), 1 deletion(-)
+ create mode 100644 smali_classes9/com/leicamod/patch/LiquidGlassDrawable.smali
+ create mode 100644 smali_classes9/com/leicamod/patch/LiquidGlassHelper$1.smali
+ create mode 100644 smali_classes9/com/leicamod/patch/LiquidGlassHelper.smali
+
+diff --git a/smali/com/android/camera/data/data/s.smali b/smali/com/android/camera/data/data/s.smali
+index 3ae84df9..baa51afb 100644
+--- a/smali/com/android/camera/data/data/s.smali
++++ b/smali/com/android/camera/data/data/s.smali
+@@ -4263,3 +4263,57 @@
+     :done
+     return-void
+ .end method
++
++.method public static isLiquidGlassEnabled()Z
++    .locals 3
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object v0
++
++    const-string v1, "pref_liquid_glass_key"
++
++    const/4 v2, 0x1
++
++    invoke-virtual {v0, v1, v2}, LV9/a;->g(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    return v0
++.end method
++
++.method public static setLiquidGlassEnabled(Z)V
++    .locals 2
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, LV9/a;->f()LV9/a;
++
++    const-string v1, "pref_liquid_glass_key"
++
++    invoke-virtual {v0, v1, p0}, LV9/a;->m(Ljava/lang/String;Z)LV9/a;
++
++    invoke-virtual {v0}, LV9/a;->b()V
++
++    return-void
++.end method
++
++.method public static isMonetEnabled()Z
++    .locals 3
++
++    invoke-static {}, La0/a;->g()Lf0/n;
++
++    move-result-object v0
++
++    const-string v1, "pref_monet_color_key"
++
++    const/4 v2, 0x0
++
++    invoke-virtual {v0, v1, v2}, LV9/a;->g(Ljava/lang/String;Z)Z
++
++    move-result v0
++
++    return v0
++.end method
+diff --git a/smali_classes2/com/android/camera/QrCodeHint.smali b/smali_classes2/com/android/camera/QrCodeHint.smali
+index b5f50bbc..a3e3af19 100644
+--- a/smali_classes2/com/android/camera/QrCodeHint.smali
++++ b/smali_classes2/com/android/camera/QrCodeHint.smali
+@@ -1105,6 +1105,8 @@
+ 
+     invoke-virtual {v4, v5}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+ 
++    invoke-static {v4}, Lcom/leicamod/patch/LiquidGlassHelper;->styleQrBubble(Landroid/view/View;)V
++
+     invoke-virtual {v3, v4}, Lxi/a;->setContentView(Landroid/view/View;)V
+ 
+     const/4 v4, 0x0
+diff --git a/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali b/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
+index 8e31cda7..f1c59e9c 100644
+--- a/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
++++ b/smali_classes2/com/android/camera/fragment/settings/CameraCommonPreferenceFragment.smali
+@@ -616,6 +616,46 @@
+     return-void
+ .end method
+ 
++.method public final addLiquidGlassPreference(Landroidx/preference/PreferenceGroup;)V
++    .locals 4
++
++    new-instance v0, Landroidx/preference/CheckBoxPreference;
++
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v1
++
++    invoke-direct {v0, v1}, Landroidx/preference/CheckBoxPreference;-><init>(Landroid/content/Context;)V
++
++    const-string v1, "pref_liquid_glass_key"
++
++    invoke-virtual {v0, v1}, Landroidx/preference/Preference;->setKey(Ljava/lang/String;)V
++
++    const-string v2, "Liquid Glass UI"
++
++    invoke-virtual {v0, v2}, Landroidx/preference/Preference;->setTitle(Ljava/lang/CharSequence;)V
++
++    const-string v2, "Frosted refractive glass overlays and spring motion"
++
++    invoke-virtual {v0, v2}, Landroidx/preference/Preference;->setSummary(Ljava/lang/CharSequence;)V
++
++    const/4 v2, 0x0
++
++    invoke-virtual {v0, v2}, Landroidx/preference/Preference;->setPersistent(Z)V
++
++    invoke-static {}, Lcom/android/camera/data/data/s;->isLiquidGlassEnabled()Z
++
++    move-result v2
++
++    invoke-virtual {v0, v2}, Landroidx/preference/TwoStatePreference;->setChecked(Z)V
++
++    invoke-virtual {v0, p0}, Landroidx/preference/Preference;->setOnPreferenceChangeListener(Landroidx/preference/Preference$OnPreferenceChangeListener;)V
++
++    invoke-virtual {p1, v0}, Landroidx/preference/PreferenceGroup;->addPreference(Landroidx/preference/Preference;)Z
++
++    return-void
++.end method
++
+ .method public final onPause()V
+     .locals 2
+ 
+@@ -772,6 +812,52 @@
+     return v4
+ 
+     :cond_monet_done
++    const-string v7, "pref_liquid_glass_key"
++
++    invoke-virtual {v7, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
++
++    move-result v7
++
++    if-eqz v7, :cond_lg_skip
++
++    move-object v7, p2
++
++    check-cast v7, Ljava/lang/Boolean;
++
++    invoke-virtual {v7}, Ljava/lang/Boolean;->booleanValue()Z
++
++    move-result v7
++
++    invoke-static {v7}, Lcom/android/camera/data/data/s;->setLiquidGlassEnabled(Z)V
++
++    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->getActivity()Landroidx/fragment/app/FragmentActivity;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_lg_act_done
++
++    invoke-virtual {v0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_lg_act_done
++
++    invoke-virtual {v0}, Landroid/view/Window;->getDecorView()Landroid/view/View;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
++    :cond_lg_act_done
++    invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getListView()Landroidx/recyclerview/widget/RecyclerView;
++
++    move-result-object v0
++
++    invoke-static {v0}, Lcom/android/camera/data/data/s;->refreshSwitches(Landroid/view/View;)V
++
++    return v4
++
++    :cond_lg_skip
+     invoke-virtual {v2}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+ 
+     const/4 v3, 0x0
+@@ -1654,6 +1740,8 @@
+     :cond_5
+     invoke-virtual {p0, v0}, Lcom/android/camera/fragment/settings/CameraCommonPreferenceFragment;->addMonetColorPreference(Landroidx/preference/PreferenceGroup;)V
+ 
++    invoke-virtual {p0, v0}, Lcom/android/camera/fragment/settings/CameraCommonPreferenceFragment;->addLiquidGlassPreference(Landroidx/preference/PreferenceGroup;)V
++
+     const-string v2, "custom_shutter_sound_key"
+ 
+     const v3, 0x7f140dcd
+diff --git a/smali_classes2/com/android/camera/ui/ShapeBackGroundView.smali b/smali_classes2/com/android/camera/ui/ShapeBackGroundView.smali
+index dc21b9c4..b405d006 100644
+--- a/smali_classes2/com/android/camera/ui/ShapeBackGroundView.smali
++++ b/smali_classes2/com/android/camera/ui/ShapeBackGroundView.smali
+@@ -1480,8 +1480,21 @@
+     goto :goto_6
+ 
+     :goto_7
++    iget v7, v9, Lcom/android/camera/ui/ShapeBackGroundView;->m:I
++
++    iget-boolean v8, v9, Lcom/android/camera/ui/ShapeBackGroundView;->d0:Z
++
+     move-object/from16 v10, p1
+ 
++    invoke-static/range {v7 .. v17}, Lcom/leicamod/patch/LiquidGlassHelper;->drawShapeGlassSheet(IZLandroid/view/View;Landroid/graphics/Canvas;FFFFFFLandroid/graphics/Paint;)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_lg_shape_stock
++
++    goto/16 :goto_9
++
++    :cond_lg_shape_stock
+     invoke-virtual/range {v10 .. v17}, Landroid/graphics/Canvas;->drawRoundRect(FFFFFFLandroid/graphics/Paint;)V
+ 
+     invoke-static {}, Lt0/b;->Y()Z
+diff --git a/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationNewTopMenu.smali b/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationNewTopMenu.smali
+index d841c483..29576ad2 100644
+--- a/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationNewTopMenu.smali
++++ b/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationNewTopMenu.smali
+@@ -2554,7 +2554,7 @@
+ 
+     invoke-static {p2, p0}, Lkotlin/jvm/internal/k;->f(Ljava/lang/Object;Ljava/lang/String;)V
+ 
+-    invoke-virtual {p1, p2}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
++    invoke-static {p1, p2}, Lcom/leicamod/patch/LiquidGlassHelper;->applyBottomPopBackground(Landroid/view/View;Landroid/graphics/drawable/InsetDrawable;)V
+ 
+     return-void
+ .end method
+diff --git a/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationZoomInterface.smali b/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationZoomInterface.smali
+index 029e11fb..b5ab327e 100644
+--- a/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationZoomInterface.smali
++++ b/smali_classes2/com/android/camera2/compat/theme/common/MiThemeOperationZoomInterface.smali
+@@ -111,16 +111,30 @@
+     div-float p9, p2, p6
+ 
+     :goto_2
++    invoke-static {p1, p0, p9, p11, p12}, Lcom/leicamod/patch/LiquidGlassHelper;->drawZoomSelect(Landroid/graphics/Canvas;FFFLandroid/graphics/Paint;)Z
++
++    move-result p2
++
++    if-nez p2, :cond_lg_sel
++
+     invoke-virtual {p1, p0, p9, p11, p12}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
+ 
++    :cond_lg_sel
+     return-void
+ .end method
+ 
+ .method public drawZoomToggleSingleSelectBackground(Landroid/content/Context;Landroid/graphics/Canvas;FFFFLandroid/graphics/Paint;)V
+     .locals 0
+ 
++    invoke-static {p2, p3, p4, p5, p7}, Lcom/leicamod/patch/LiquidGlassHelper;->drawZoomSelect(Landroid/graphics/Canvas;FFFLandroid/graphics/Paint;)Z
++
++    move-result p0
++
++    if-nez p0, :cond_lg_ssel
++
+     invoke-virtual {p2, p3, p4, p5, p7}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
+ 
++    :cond_lg_ssel
+     return-void
+ .end method
+ 
+@@ -248,8 +262,15 @@
+ 
+     move-object p8, p10
+ 
++    invoke-static/range {p1 .. p8}, Lcom/leicamod/patch/LiquidGlassHelper;->drawZoomCapsule(Landroid/graphics/Canvas;FFFFFFLandroid/graphics/Paint;)Z
++
++    move-result p0
++
++    if-nez p0, :cond_lg_cap
++
+     invoke-virtual/range {p1 .. p8}, Landroid/graphics/Canvas;->drawRoundRect(FFFFFFLandroid/graphics/Paint;)V
+ 
++    :cond_lg_cap
+     return-void
+ .end method
+ 
+diff --git a/smali_classes2/com/android/camera2/compat/theme/custom/mm/top/MenuIndicatorView.smali b/smali_classes2/com/android/camera2/compat/theme/custom/mm/top/MenuIndicatorView.smali
+index 022618f1..f2c7c583 100644
+--- a/smali_classes2/com/android/camera2/compat/theme/custom/mm/top/MenuIndicatorView.smali
++++ b/smali_classes2/com/android/camera2/compat/theme/custom/mm/top/MenuIndicatorView.smali
+@@ -359,6 +359,12 @@
+     :goto_2
+     invoke-virtual {p0, v2, v0, v3, v0}, Landroid/view/View;->setPadding(IIII)V
+ 
++    invoke-virtual {p0}, Landroid/widget/ImageView;->getDrawable()Landroid/graphics/drawable/Drawable;
++
++    move-result-object v0
++
++    invoke-static {p0, v0}, Lcom/leicamod/patch/LiquidGlassHelper;->applyMenuIndicatorGlass(Landroid/view/View;Landroid/graphics/drawable/Drawable;)V
++
+     return-void
+ .end method
+ 
+@@ -1277,6 +1283,8 @@
+ 
+     invoke-virtual {p0, v0}, Landroid/widget/ImageView;->setImageDrawable(Landroid/graphics/drawable/Drawable;)V
+ 
++    invoke-static {p0, v0}, Lcom/leicamod/patch/LiquidGlassHelper;->applyMenuIndicatorGlass(Landroid/view/View;Landroid/graphics/drawable/Drawable;)V
++
+     invoke-direct {p0}, Lcom/android/camera2/compat/theme/custom/mm/top/MenuIndicatorView;->refreshPaintColor()V
+ 
+     invoke-virtual {p0}, Landroid/view/View;->invalidate()V
+diff --git a/smali_classes9/com/leicamod/patch/LiquidGlassDrawable.smali b/smali_classes9/com/leicamod/patch/LiquidGlassDrawable.smali
+new file mode 100644
+index 00000000..b1bb1fd9
+--- /dev/null
++++ b/smali_classes9/com/leicamod/patch/LiquidGlassDrawable.smali
+@@ -0,0 +1,1170 @@
++.class public Lcom/leicamod/patch/LiquidGlassDrawable;
++.super Landroid/graphics/drawable/Drawable;
++.source "LiquidGlassDrawable.java"
++
++
++# instance fields
++.field private final boundsF:Landroid/graphics/RectF;
++
++.field private final clipPath:Landroid/graphics/Path;
++
++.field private final cornerRadiusPx:F
++
++.field private final density:F
++
++.field private final fillPaint:Landroid/graphics/Paint;
++
++.field private final innerBevelPaint:Landroid/graphics/Paint;
++
++.field private final innerF:Landroid/graphics/RectF;
++
++.field private final isCircle:Z
++
++.field private final isSheetSurface:Z
++
++.field private lastAccent:I
++
++.field private lastH:I
++
++.field private lastMonet:Z
++
++.field private lastW:I
++
++.field private masterAlpha:I
++
++.field private final rimPaint:Landroid/graphics/Paint;
++
++.field private final sheenPaint:Landroid/graphics/Paint;
++
++
++# direct methods
++.method public constructor <init>(FZZF)V
++    .registers 10
++
++    .line 36
++    invoke-direct {p0}, Landroid/graphics/drawable/Drawable;-><init>()V
++
++    .line 22
++    new-instance v0, Landroid/graphics/Paint;
++
++    const/4 v1, 0x1
++
++    invoke-direct {v0, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    iput-object v0, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->fillPaint:Landroid/graphics/Paint;
++
++    .line 23
++    new-instance v2, Landroid/graphics/Paint;
++
++    invoke-direct {v2, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    iput-object v2, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->sheenPaint:Landroid/graphics/Paint;
++
++    .line 24
++    new-instance v3, Landroid/graphics/Paint;
++
++    invoke-direct {v3, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    iput-object v3, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->rimPaint:Landroid/graphics/Paint;
++
++    .line 25
++    new-instance v4, Landroid/graphics/Paint;
++
++    invoke-direct {v4, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    iput-object v4, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerBevelPaint:Landroid/graphics/Paint;
++
++    .line 26
++    new-instance v1, Landroid/graphics/Path;
++
++    invoke-direct {v1}, Landroid/graphics/Path;-><init>()V
++
++    iput-object v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->clipPath:Landroid/graphics/Path;
++
++    .line 27
++    new-instance v1, Landroid/graphics/RectF;
++
++    invoke-direct {v1}, Landroid/graphics/RectF;-><init>()V
++
++    iput-object v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    .line 28
++    new-instance v1, Landroid/graphics/RectF;
++
++    invoke-direct {v1}, Landroid/graphics/RectF;-><init>()V
++
++    iput-object v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerF:Landroid/graphics/RectF;
++
++    .line 30
++    const/16 v1, 0xff
++
++    iput v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->masterAlpha:I
++
++    .line 31
++    const/4 v1, -0x1
++
++    iput v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastW:I
++
++    .line 32
++    iput v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastH:I
++
++    .line 33
++    const/4 v1, 0x0
++
++    iput v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastAccent:I
++
++    .line 34
++    iput-boolean v1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastMonet:Z
++
++    .line 37
++    iput p1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->cornerRadiusPx:F
++
++    .line 38
++    iput-boolean p2, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->isCircle:Z
++
++    .line 39
++    iput-boolean p3, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->isSheetSurface:Z
++
++    .line 40
++    const/4 p1, 0x0
++
++    cmpl-float p1, p4, p1
++
++    if-lez p1, :cond_4f
++
++    goto :goto_51
++
++    :cond_4f
++    const/high16 p4, 0x40400000    # 3.0f
++
++    :goto_51
++    iput p4, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->density:F
++
++    .line 42
++    sget-object p1, Landroid/graphics/Paint$Style;->FILL:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v0, p1}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 43
++    sget-object p1, Landroid/graphics/Paint$Style;->FILL:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v2, p1}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 44
++    sget-object p1, Landroid/graphics/Paint$Style;->STROKE:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v3, p1}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 45
++    if-eqz p3, :cond_68
++
++    const p1, 0x3f933333    # 1.15f
++
++    goto :goto_6b
++
++    :cond_68
++    const p1, 0x3f8ccccd    # 1.1f
++
++    :goto_6b
++    mul-float/2addr p1, p4
++
++    invoke-virtual {v3, p1}, Landroid/graphics/Paint;->setStrokeWidth(F)V
++
++    .line 46
++    sget-object p1, Landroid/graphics/Paint$Style;->STROKE:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v4, p1}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 47
++    const p1, 0x3f266666    # 0.65f
++
++    mul-float/2addr p4, p1
++
++    invoke-virtual {v4, p4}, Landroid/graphics/Paint;->setStrokeWidth(F)V
++
++    .line 48
++    const p1, 0x28ffffff
++
++    invoke-virtual {v4, p1}, Landroid/graphics/Paint;->setColor(I)V
++
++    .line 49
++    return-void
++.end method
++
++.method static blendColor(IIF)I
++    .registers 8
++
++    .line 112
++    invoke-static {p0}, Landroid/graphics/Color;->alpha(I)I
++
++    move-result v0
++
++    .line 113
++    const/high16 v1, 0x3f800000    # 1.0f
++
++    sub-float/2addr v1, p2
++
++    .line 114
++    invoke-static {p0}, Landroid/graphics/Color;->red(I)I
++
++    move-result v2
++
++    int-to-float v2, v2
++
++    mul-float/2addr v2, v1
++
++    invoke-static {p1}, Landroid/graphics/Color;->red(I)I
++
++    move-result v3
++
++    int-to-float v3, v3
++
++    mul-float/2addr v3, p2
++
++    add-float/2addr v2, v3
++
++    invoke-static {v2}, Ljava/lang/Math;->round(F)I
++
++    move-result v2
++
++    .line 115
++    invoke-static {p0}, Landroid/graphics/Color;->green(I)I
++
++    move-result v3
++
++    int-to-float v3, v3
++
++    mul-float/2addr v3, v1
++
++    invoke-static {p1}, Landroid/graphics/Color;->green(I)I
++
++    move-result v4
++
++    int-to-float v4, v4
++
++    mul-float/2addr v4, p2
++
++    add-float/2addr v3, v4
++
++    invoke-static {v3}, Ljava/lang/Math;->round(F)I
++
++    move-result v3
++
++    .line 116
++    invoke-static {p0}, Landroid/graphics/Color;->blue(I)I
++
++    move-result p0
++
++    int-to-float p0, p0
++
++    mul-float/2addr p0, v1
++
++    invoke-static {p1}, Landroid/graphics/Color;->blue(I)I
++
++    move-result p1
++
++    int-to-float p1, p1
++
++    mul-float/2addr p1, p2
++
++    add-float/2addr p0, p1
++
++    invoke-static {p0}, Ljava/lang/Math;->round(F)I
++
++    move-result p0
++
++    .line 117
++    invoke-static {v0, v2, v3, p0}, Landroid/graphics/Color;->argb(IIII)I
++
++    move-result p0
++
++    return p0
++.end method
++
++.method private ensureShaders(Landroid/graphics/Rect;)V
++    .registers 19
++
++    .line 58
++    move-object/from16 v0, p0
++
++    move-object/from16 v1, p1
++
++    invoke-virtual/range {p1 .. p1}, Landroid/graphics/Rect;->width()I
++
++    move-result v2
++
++    .line 59
++    invoke-virtual/range {p1 .. p1}, Landroid/graphics/Rect;->height()I
++
++    move-result v3
++
++    .line 60
++    if-lez v2, :cond_14a
++
++    if-gtz v3, :cond_12
++
++    goto/16 :goto_14a
++
++    .line 62
++    :cond_12
++    invoke-static {}, Lcom/android/camera/data/data/s;->isMonetEnabled()Z
++
++    move-result v4
++
++    .line 63
++    if-eqz v4, :cond_1d
++
++    invoke-static {}, Lcom/android/camera/data/data/s;->x()I
++
++    move-result v5
++
++    goto :goto_1e
++
++    :cond_1d
++    const/4 v5, 0x0
++
++    .line 64
++    :goto_1e
++    iget v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastW:I
++
++    if-ne v2, v6, :cond_2f
++
++    iget v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastH:I
++
++    if-ne v3, v6, :cond_2f
++
++    iget-boolean v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastMonet:Z
++
++    if-ne v4, v6, :cond_2f
++
++    iget v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastAccent:I
++
++    if-ne v5, v6, :cond_2f
++
++    .line 65
++    return-void
++
++    .line 67
++    :cond_2f
++    iput v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastW:I
++
++    .line 68
++    iput v3, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastH:I
++
++    .line 69
++    iput-boolean v4, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastMonet:Z
++
++    .line 70
++    iput v5, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastAccent:I
++
++    .line 72
++    iget-object v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v7, v1, Landroid/graphics/Rect;->left:I
++
++    int-to-float v7, v7
++
++    iget v8, v1, Landroid/graphics/Rect;->top:I
++
++    int-to-float v8, v8
++
++    iget v9, v1, Landroid/graphics/Rect;->right:I
++
++    int-to-float v9, v9
++
++    iget v1, v1, Landroid/graphics/Rect;->bottom:I
++
++    int-to-float v1, v1
++
++    invoke-virtual {v6, v7, v8, v9, v1}, Landroid/graphics/RectF;->set(FFFF)V
++
++    .line 73
++    iget-boolean v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->isCircle:Z
++
++    const/high16 v6, 0x3f000000    # 0.5f
++
++    if-eqz v1, :cond_55
++
++    :goto_4e
++    invoke-static {v2, v3}, Ljava/lang/Math;->min(II)I
++
++    move-result v1
++
++    int-to-float v1, v1
++
++    mul-float/2addr v1, v6
++
++    goto :goto_5d
++
++    :cond_55
++    iget v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->cornerRadiusPx:F
++
++    const/4 v7, 0x0
++
++    cmpg-float v7, v1, v7
++
++    if-gtz v7, :cond_5d
++
++    goto :goto_4e
++
++    .line 75
++    :cond_5d
++    :goto_5d
++    iget-boolean v7, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->isSheetSurface:Z
++
++    if-eqz v7, :cond_65
++
++    const v8, -0x39f1eee9
++
++    goto :goto_68
++
++    :cond_65
++    const v8, -0x55efebe4
++
++    .line 76
++    :goto_68
++    if-eqz v7, :cond_6e
++
++    const v7, -0x45ebe7de
++
++    goto :goto_71
++
++    :cond_6e
++    const v7, -0x63e7e1d6
++
++    .line 77
++    :goto_71
++    if-eqz v4, :cond_86
++
++    if-eqz v5, :cond_86
++
++    .line 78
++    const v9, 0x3e0f5c29    # 0.14f
++
++    invoke-static {v8, v5, v9}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v8
++
++    .line 79
++    const v9, 0x3dcccccd    # 0.1f
++
++    invoke-static {v7, v5, v9}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v7
++
++    move v15, v7
++
++    move v14, v8
++
++    goto :goto_88
++
++    .line 82
++    :cond_86
++    move v15, v7
++
++    move v14, v8
++
++    :goto_88
++    iget-object v7, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->fillPaint:Landroid/graphics/Paint;
++
++    new-instance v8, Landroid/graphics/LinearGradient;
++
++    iget-object v9, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v10, v9, Landroid/graphics/RectF;->left:F
++
++    iget-object v9, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v11, v9, Landroid/graphics/RectF;->top:F
++
++    iget-object v9, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v12, v9, Landroid/graphics/RectF;->left:F
++
++    iget-object v9, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v13, v9, Landroid/graphics/RectF;->bottom:F
++
++    sget-object v16, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v9, v8
++
++    invoke-direct/range {v9 .. v16}, Landroid/graphics/LinearGradient;-><init>(FFFFIILandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v7, v8}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 87
++    iget-object v7, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->sheenPaint:Landroid/graphics/Paint;
++
++    new-instance v15, Landroid/graphics/LinearGradient;
++
++    iget-object v8, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v9, v8, Landroid/graphics/RectF;->left:F
++
++    iget-object v8, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v10, v8, Landroid/graphics/RectF;->top:F
++
++    iget-object v8, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v11, v8, Landroid/graphics/RectF;->left:F
++
++    iget-object v8, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v8, v8, Landroid/graphics/RectF;->top:F
++
++    int-to-float v12, v3
++
++    const v13, 0x3eeb851f    # 0.46f
++
++    mul-float/2addr v12, v13
++
++    add-float/2addr v12, v8
++
++    const v8, 0x10ffffff
++
++    const v13, 0xffffff
++
++    const v14, 0x38ffffff
++
++    filled-new-array {v14, v8, v13}, [I
++
++    move-result-object v13
++
++    const/4 v8, 0x3
++
++    new-array v14, v8, [F
++
++    fill-array-data v14, :array_14c
++
++    sget-object v16, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v8, v15
++
++    move-object v6, v15
++
++    move-object/from16 v15, v16
++
++    invoke-direct/range {v8 .. v15}, Landroid/graphics/LinearGradient;-><init>(FFFF[I[FLandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v7, v6}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 94
++    const v6, -0x53000001
++
++    if-eqz v4, :cond_eb
++
++    if-eqz v5, :cond_eb
++
++    const/high16 v4, 0x3e800000    # 0.25f
++
++    invoke-static {v6, v5, v4}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v6
++
++    .line 95
++    :cond_eb
++    iget-object v4, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->rimPaint:Landroid/graphics/Paint;
++
++    new-instance v5, Landroid/graphics/LinearGradient;
++
++    iget-object v7, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v8, v7, Landroid/graphics/RectF;->left:F
++
++    iget-object v7, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v9, v7, Landroid/graphics/RectF;->top:F
++
++    iget-object v7, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v10, v7, Landroid/graphics/RectF;->right:F
++
++    iget-object v7, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v11, v7, Landroid/graphics/RectF;->bottom:F
++
++    const v7, 0x18ffffff
++
++    const v12, 0x5effffff
++
++    const v13, 0x4effffff    # 2.1474835E9f
++
++    filled-new-array {v6, v13, v7, v12}, [I
++
++    move-result-object v12
++
++    const/4 v6, 0x4
++
++    new-array v13, v6, [F
++
++    fill-array-data v13, :array_156
++
++    sget-object v14, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v7, v5
++
++    invoke-direct/range {v7 .. v14}, Landroid/graphics/LinearGradient;-><init>(FFFF[I[FLandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v4, v5}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 102
++    iget-object v4, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->clipPath:Landroid/graphics/Path;
++
++    invoke-virtual {v4}, Landroid/graphics/Path;->reset()V
++
++    .line 103
++    iget-boolean v4, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->isCircle:Z
++
++    if-eqz v4, :cond_140
++
++    .line 104
++    invoke-static {v2, v3}, Ljava/lang/Math;->min(II)I
++
++    move-result v1
++
++    int-to-float v1, v1
++
++    const/high16 v2, 0x3f000000    # 0.5f
++
++    mul-float/2addr v1, v2
++
++    .line 105
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->clipPath:Landroid/graphics/Path;
++
++    iget-object v3, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    invoke-virtual {v3}, Landroid/graphics/RectF;->centerX()F
++
++    move-result v3
++
++    iget-object v0, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    invoke-virtual {v0}, Landroid/graphics/RectF;->centerY()F
++
++    move-result v0
++
++    sget-object v4, Landroid/graphics/Path$Direction;->CW:Landroid/graphics/Path$Direction;
++
++    invoke-virtual {v2, v3, v0, v1, v4}, Landroid/graphics/Path;->addCircle(FFFLandroid/graphics/Path$Direction;)V
++
++    .line 106
++    goto :goto_149
++
++    .line 107
++    :cond_140
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->clipPath:Landroid/graphics/Path;
++
++    iget-object v0, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    sget-object v3, Landroid/graphics/Path$Direction;->CW:Landroid/graphics/Path$Direction;
++
++    invoke-virtual {v2, v0, v1, v1, v3}, Landroid/graphics/Path;->addRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Path$Direction;)V
++
++    .line 109
++    :goto_149
++    return-void
++
++    .line 60
++    :cond_14a
++    :goto_14a
++    return-void
++
++    nop
++
++    :array_14c
++    .array-data 4
++        0x0
++        0x3ed70a3d    # 0.42f
++        0x3f800000    # 1.0f
++    .end array-data
++
++    :array_156
++    .array-data 4
++        0x0
++        0x3eae147b    # 0.34f
++        0x3f2e147b    # 0.68f
++        0x3f800000    # 1.0f
++    .end array-data
++.end method
++
++
++# virtual methods
++.method public draw(Landroid/graphics/Canvas;)V
++    .registers 18
++
++    .line 122
++    move-object/from16 v0, p0
++
++    move-object/from16 v7, p1
++
++    invoke-virtual/range {p0 .. p0}, Lcom/leicamod/patch/LiquidGlassDrawable;->getBounds()Landroid/graphics/Rect;
++
++    move-result-object v1
++
++    .line 123
++    invoke-virtual {v1}, Landroid/graphics/Rect;->width()I
++
++    move-result v2
++
++    .line 124
++    invoke-virtual {v1}, Landroid/graphics/Rect;->height()I
++
++    move-result v3
++
++    .line 125
++    const/4 v4, 0x1
++
++    if-le v2, v4, :cond_162
++
++    if-le v3, v4, :cond_162
++
++    iget v4, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->masterAlpha:I
++
++    if-gtz v4, :cond_1b
++
++    goto/16 :goto_162
++
++    .line 127
++    :cond_1b
++    invoke-direct {v0, v1}, Lcom/leicamod/patch/LiquidGlassDrawable;->ensureShaders(Landroid/graphics/Rect;)V
++
++    .line 129
++    iget v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->masterAlpha:I
++
++    int-to-float v4, v1
++
++    const/high16 v5, 0x437f0000    # 255.0f
++
++    div-float/2addr v4, v5
++
++    .line 130
++    iget-object v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->fillPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v6, v1}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 131
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->sheenPaint:Landroid/graphics/Paint;
++
++    mul-float/2addr v5, v4
++
++    invoke-static {v5}, Ljava/lang/Math;->round(F)I
++
++    move-result v5
++
++    invoke-virtual {v1, v5}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 132
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->rimPaint:Landroid/graphics/Paint;
++
++    iget v5, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->masterAlpha:I
++
++    invoke-virtual {v1, v5}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 133
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerBevelPaint:Landroid/graphics/Paint;
++
++    const/high16 v5, 0x42200000    # 40.0f
++
++    mul-float/2addr v4, v5
++
++    invoke-static {v4}, Ljava/lang/Math;->round(F)I
++
++    move-result v4
++
++    invoke-virtual {v1, v4}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 135
++    iget-boolean v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->isCircle:Z
++
++    const/high16 v8, 0x3fa00000    # 1.25f
++
++    const v4, 0x3ef5c28f    # 0.48f
++
++    const/high16 v9, 0x3f000000    # 0.5f
++
++    if-eqz v1, :cond_b5
++
++    .line 136
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    invoke-virtual {v1}, Landroid/graphics/RectF;->centerX()F
++
++    move-result v10
++
++    .line 137
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    invoke-virtual {v1}, Landroid/graphics/RectF;->centerY()F
++
++    move-result v11
++
++    .line 138
++    invoke-static {v2, v3}, Ljava/lang/Math;->min(II)I
++
++    move-result v1
++
++    int-to-float v1, v1
++
++    mul-float v12, v1, v9
++
++    .line 140
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->fillPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v7, v10, v11, v12, v1}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
++
++    .line 142
++    invoke-virtual/range {p1 .. p1}, Landroid/graphics/Canvas;->save()I
++
++    move-result v13
++
++    .line 143
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->clipPath:Landroid/graphics/Path;
++
++    invoke-virtual {v7, v1}, Landroid/graphics/Canvas;->clipPath(Landroid/graphics/Path;)Z
++
++    .line 144
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v2, v1, Landroid/graphics/RectF;->left:F
++
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v5, v1, Landroid/graphics/RectF;->top:F
++
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v6, v1, Landroid/graphics/RectF;->right:F
++
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v1, v1, Landroid/graphics/RectF;->top:F
++
++    int-to-float v3, v3
++
++    mul-float/2addr v3, v4
++
++    add-float v14, v1, v3
++
++    iget-object v15, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->sheenPaint:Landroid/graphics/Paint;
++
++    move-object/from16 v1, p1
++
++    move v3, v5
++
++    move v4, v6
++
++    move v5, v14
++
++    move-object v6, v15
++
++    invoke-virtual/range {v1 .. v6}, Landroid/graphics/Canvas;->drawRect(FFFFLandroid/graphics/Paint;)V
++
++    .line 145
++    invoke-virtual {v7, v13}, Landroid/graphics/Canvas;->restoreToCount(I)V
++
++    .line 147
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->rimPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v1}, Landroid/graphics/Paint;->getStrokeWidth()F
++
++    move-result v1
++
++    mul-float/2addr v1, v9
++
++    sub-float v1, v12, v1
++
++    invoke-static {v9, v1}, Ljava/lang/Math;->max(FF)F
++
++    move-result v1
++
++    .line 148
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->rimPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v7, v10, v11, v1, v2}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
++
++    .line 150
++    iget v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->density:F
++
++    mul-float/2addr v1, v8
++
++    sub-float/2addr v12, v1
++
++    invoke-static {v9, v12}, Ljava/lang/Math;->max(FF)F
++
++    move-result v1
++
++    .line 151
++    iget-object v0, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerBevelPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v7, v10, v11, v1, v0}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
++
++    .line 152
++    goto/16 :goto_161
++
++    .line 153
++    :cond_b5
++    iget v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->cornerRadiusPx:F
++
++    const/4 v10, 0x0
++
++    cmpg-float v5, v1, v10
++
++    if-gtz v5, :cond_c2
++
++    invoke-static {v2, v3}, Ljava/lang/Math;->min(II)I
++
++    move-result v1
++
++    int-to-float v1, v1
++
++    mul-float/2addr v1, v9
++
++    :cond_c2
++    move v11, v1
++
++    .line 154
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->fillPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v7, v1, v11, v11, v2}, Landroid/graphics/Canvas;->drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)V
++
++    .line 156
++    invoke-virtual/range {p1 .. p1}, Landroid/graphics/Canvas;->save()I
++
++    move-result v12
++
++    .line 157
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->clipPath:Landroid/graphics/Path;
++
++    invoke-virtual {v7, v1}, Landroid/graphics/Canvas;->clipPath(Landroid/graphics/Path;)Z
++
++    .line 158
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v2, v1, Landroid/graphics/RectF;->left:F
++
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v5, v1, Landroid/graphics/RectF;->top:F
++
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v6, v1, Landroid/graphics/RectF;->right:F
++
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v1, v1, Landroid/graphics/RectF;->top:F
++
++    int-to-float v3, v3
++
++    mul-float/2addr v3, v4
++
++    add-float v13, v1, v3
++
++    iget-object v14, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->sheenPaint:Landroid/graphics/Paint;
++
++    move-object/from16 v1, p1
++
++    move v3, v5
++
++    move v4, v6
++
++    move v5, v13
++
++    move-object v6, v14
++
++    invoke-virtual/range {v1 .. v6}, Landroid/graphics/Canvas;->drawRect(FFFFLandroid/graphics/Paint;)V
++
++    .line 159
++    invoke-virtual {v7, v12}, Landroid/graphics/Canvas;->restoreToCount(I)V
++
++    .line 161
++    iget-object v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->rimPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v1}, Landroid/graphics/Paint;->getStrokeWidth()F
++
++    move-result v1
++
++    mul-float/2addr v1, v9
++
++    .line 162
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerF:Landroid/graphics/RectF;
++
++    iget-object v3, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v3, v3, Landroid/graphics/RectF;->left:F
++
++    add-float/2addr v3, v1
++
++    iget-object v4, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v4, v4, Landroid/graphics/RectF;->top:F
++
++    add-float/2addr v4, v1
++
++    iget-object v5, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v5, v5, Landroid/graphics/RectF;->right:F
++
++    sub-float/2addr v5, v1
++
++    iget-object v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v6, v6, Landroid/graphics/RectF;->bottom:F
++
++    sub-float/2addr v6, v1
++
++    invoke-virtual {v2, v3, v4, v5, v6}, Landroid/graphics/RectF;->set(FFFF)V
++
++    .line 163
++    sub-float v1, v11, v1
++
++    invoke-static {v10, v1}, Ljava/lang/Math;->max(FF)F
++
++    move-result v1
++
++    .line 164
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerF:Landroid/graphics/RectF;
++
++    iget-object v3, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->rimPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v7, v2, v1, v1, v3}, Landroid/graphics/Canvas;->drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)V
++
++    .line 166
++    iget v1, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->density:F
++
++    mul-float/2addr v1, v8
++
++    .line 167
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerF:Landroid/graphics/RectF;
++
++    invoke-virtual {v2}, Landroid/graphics/RectF;->width()F
++
++    move-result v2
++
++    const/high16 v3, 0x40800000    # 4.0f
++
++    mul-float/2addr v3, v1
++
++    cmpl-float v2, v2, v3
++
++    if-lez v2, :cond_161
++
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerF:Landroid/graphics/RectF;
++
++    invoke-virtual {v2}, Landroid/graphics/RectF;->height()F
++
++    move-result v2
++
++    cmpl-float v2, v2, v3
++
++    if-lez v2, :cond_161
++
++    .line 168
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerF:Landroid/graphics/RectF;
++
++    iget-object v3, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v3, v3, Landroid/graphics/RectF;->left:F
++
++    add-float/2addr v3, v1
++
++    iget-object v4, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v4, v4, Landroid/graphics/RectF;->top:F
++
++    add-float/2addr v4, v1
++
++    iget-object v5, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v5, v5, Landroid/graphics/RectF;->right:F
++
++    sub-float/2addr v5, v1
++
++    iget-object v6, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->boundsF:Landroid/graphics/RectF;
++
++    iget v6, v6, Landroid/graphics/RectF;->bottom:F
++
++    sub-float/2addr v6, v1
++
++    invoke-virtual {v2, v3, v4, v5, v6}, Landroid/graphics/RectF;->set(FFFF)V
++
++    .line 169
++    sub-float/2addr v11, v1
++
++    invoke-static {v10, v11}, Ljava/lang/Math;->max(FF)F
++
++    move-result v1
++
++    .line 170
++    iget-object v2, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerF:Landroid/graphics/RectF;
++
++    iget-object v0, v0, Lcom/leicamod/patch/LiquidGlassDrawable;->innerBevelPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v7, v2, v1, v1, v0}, Landroid/graphics/Canvas;->drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)V
++
++    .line 173
++    :cond_161
++    :goto_161
++    return-void
++
++    .line 125
++    :cond_162
++    :goto_162
++    return-void
++.end method
++
++.method public getOpacity()I
++    .registers 2
++
++    .line 190
++    const/4 v0, -0x3
++
++    return v0
++.end method
++
++.method protected onBoundsChange(Landroid/graphics/Rect;)V
++    .registers 2
++
++    .line 53
++    invoke-super {p0, p1}, Landroid/graphics/drawable/Drawable;->onBoundsChange(Landroid/graphics/Rect;)V
++
++    .line 54
++    const/4 p1, -0x1
++
++    iput p1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->lastW:I
++
++    .line 55
++    return-void
++.end method
++
++.method public setAlpha(I)V
++    .registers 2
++
++    .line 177
++    iput p1, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->masterAlpha:I
++
++    .line 178
++    invoke-virtual {p0}, Lcom/leicamod/patch/LiquidGlassDrawable;->invalidateSelf()V
++
++    .line 179
++    return-void
++.end method
++
++.method public setColorFilter(Landroid/graphics/ColorFilter;)V
++    .registers 3
++
++    .line 183
++    iget-object v0, p0, Lcom/leicamod/patch/LiquidGlassDrawable;->fillPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v0, p1}, Landroid/graphics/Paint;->setColorFilter(Landroid/graphics/ColorFilter;)Landroid/graphics/ColorFilter;
++
++    .line 184
++    invoke-virtual {p0}, Lcom/leicamod/patch/LiquidGlassDrawable;->invalidateSelf()V
++
++    .line 185
++    return-void
++.end method
+diff --git a/smali_classes9/com/leicamod/patch/LiquidGlassHelper$1.smali b/smali_classes9/com/leicamod/patch/LiquidGlassHelper$1.smali
+new file mode 100644
+index 00000000..895c6970
+--- /dev/null
++++ b/smali_classes9/com/leicamod/patch/LiquidGlassHelper$1.smali
+@@ -0,0 +1,59 @@
++.class Lcom/leicamod/patch/LiquidGlassHelper$1;
++.super Landroid/view/ViewOutlineProvider;
++.source "LiquidGlassHelper.java"
++
++
++# annotations
++.annotation system Ldalvik/annotation/EnclosingMethod;
++    value = Lcom/leicamod/patch/LiquidGlassHelper;->applyRoundedShadow(Landroid/view/View;FF)V
++.end annotation
++
++.annotation system Ldalvik/annotation/InnerClass;
++    accessFlags = 0x0
++    name = null
++.end annotation
++
++
++# instance fields
++.field final synthetic val$cornerRadiusPx:F
++
++
++# direct methods
++.method constructor <init>(F)V
++    .registers 2
++
++    .line 195
++    iput p1, p0, Lcom/leicamod/patch/LiquidGlassHelper$1;->val$cornerRadiusPx:F
++
++    invoke-direct {p0}, Landroid/view/ViewOutlineProvider;-><init>()V
++
++    return-void
++.end method
++
++
++# virtual methods
++.method public getOutline(Landroid/view/View;Landroid/graphics/Outline;)V
++    .registers 9
++
++    .line 198
++    const/4 v1, 0x0
++
++    const/4 v2, 0x0
++
++    invoke-virtual {p1}, Landroid/view/View;->getWidth()I
++
++    move-result v3
++
++    invoke-virtual {p1}, Landroid/view/View;->getHeight()I
++
++    move-result v4
++
++    iget v5, p0, Lcom/leicamod/patch/LiquidGlassHelper$1;->val$cornerRadiusPx:F
++
++    move-object v0, p2
++
++    invoke-virtual/range {v0 .. v5}, Landroid/graphics/Outline;->setRoundRect(IIIIF)V
++
++    .line 199
++    return-void
++.end method
+diff --git a/smali_classes9/com/leicamod/patch/LiquidGlassHelper.smali b/smali_classes9/com/leicamod/patch/LiquidGlassHelper.smali
+new file mode 100644
+index 00000000..5f73628c
+--- /dev/null
++++ b/smali_classes9/com/leicamod/patch/LiquidGlassHelper.smali
+@@ -0,0 +1,1536 @@
++.class public final Lcom/leicamod/patch/LiquidGlassHelper;
++.super Ljava/lang/Object;
++.source "LiquidGlassHelper.java"
++
++
++# static fields
++.field private static final sBevelPaint:Landroid/graphics/Paint;
++
++.field private static final sClip:Landroid/graphics/Path;
++
++.field private static final sFillPaint:Landroid/graphics/Paint;
++
++.field private static final sInner:Landroid/graphics/RectF;
++
++.field private static final sRect:Landroid/graphics/RectF;
++
++.field private static final sRimPaint:Landroid/graphics/Paint;
++
++.field private static final sSheenPaint:Landroid/graphics/Paint;
++
++
++# direct methods
++.method static constructor <clinit>()V
++    .registers 5
++
++    .line 23
++    new-instance v0, Landroid/graphics/Paint;
++
++    const/4 v1, 0x1
++
++    invoke-direct {v0, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    sput-object v0, Lcom/leicamod/patch/LiquidGlassHelper;->sFillPaint:Landroid/graphics/Paint;
++
++    .line 24
++    new-instance v2, Landroid/graphics/Paint;
++
++    invoke-direct {v2, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    sput-object v2, Lcom/leicamod/patch/LiquidGlassHelper;->sSheenPaint:Landroid/graphics/Paint;
++
++    .line 25
++    new-instance v3, Landroid/graphics/Paint;
++
++    invoke-direct {v3, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    sput-object v3, Lcom/leicamod/patch/LiquidGlassHelper;->sRimPaint:Landroid/graphics/Paint;
++
++    .line 26
++    new-instance v4, Landroid/graphics/Paint;
++
++    invoke-direct {v4, v1}, Landroid/graphics/Paint;-><init>(I)V
++
++    sput-object v4, Lcom/leicamod/patch/LiquidGlassHelper;->sBevelPaint:Landroid/graphics/Paint;
++
++    .line 27
++    new-instance v1, Landroid/graphics/RectF;
++
++    invoke-direct {v1}, Landroid/graphics/RectF;-><init>()V
++
++    sput-object v1, Lcom/leicamod/patch/LiquidGlassHelper;->sRect:Landroid/graphics/RectF;
++
++    .line 28
++    new-instance v1, Landroid/graphics/RectF;
++
++    invoke-direct {v1}, Landroid/graphics/RectF;-><init>()V
++
++    sput-object v1, Lcom/leicamod/patch/LiquidGlassHelper;->sInner:Landroid/graphics/RectF;
++
++    .line 29
++    new-instance v1, Landroid/graphics/Path;
++
++    invoke-direct {v1}, Landroid/graphics/Path;-><init>()V
++
++    sput-object v1, Lcom/leicamod/patch/LiquidGlassHelper;->sClip:Landroid/graphics/Path;
++
++    .line 32
++    sget-object v1, Landroid/graphics/Paint$Style;->FILL:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v0, v1}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 33
++    sget-object v0, Landroid/graphics/Paint$Style;->FILL:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v2, v0}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 34
++    sget-object v0, Landroid/graphics/Paint$Style;->STROKE:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v3, v0}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 35
++    sget-object v0, Landroid/graphics/Paint$Style;->STROKE:Landroid/graphics/Paint$Style;
++
++    invoke-virtual {v4, v0}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
++
++    .line 36
++    return-void
++.end method
++
++.method private constructor <init>()V
++    .registers 1
++
++    .line 38
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++
++    return-void
++.end method
++
++.method public static applyBottomPopBackground(Landroid/view/View;Landroid/graphics/drawable/InsetDrawable;)V
++    .registers 9
++
++    .line 152
++    if-nez p0, :cond_3
++
++    return-void
++
++    .line 153
++    :cond_3
++    invoke-static {}, Lcom/android/camera/data/data/s;->isLiquidGlassEnabled()Z
++
++    move-result v0
++
++    if-nez v0, :cond_11
++
++    .line 154
++    invoke-virtual {p0, p1}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
++
++    .line 155
++    const/4 p1, 0x0
++
++    invoke-virtual {p0, p1}, Landroid/view/View;->setStateListAnimator(Landroid/animation/StateListAnimator;)V
++
++    .line 156
++    return-void
++
++    .line 158
++    :cond_11
++    new-instance v0, Landroid/graphics/Rect;
++
++    invoke-direct {v0}, Landroid/graphics/Rect;-><init>()V
++
++    .line 159
++    if-eqz p1, :cond_1b
++
++    .line 160
++    invoke-virtual {p1, v0}, Landroid/graphics/drawable/InsetDrawable;->getPadding(Landroid/graphics/Rect;)Z
++
++    .line 162
++    :cond_1b
++    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
++
++    move-result-object p1
++
++    invoke-virtual {p1}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
++
++    move-result-object p1
++
++    iget p1, p1, Landroid/util/DisplayMetrics;->density:F
++
++    .line 163
++    new-instance v2, Lcom/leicamod/patch/LiquidGlassDrawable;
++
++    const/4 v1, 0x1
++
++    const/4 v3, 0x0
++
++    const/4 v4, 0x0
++
++    invoke-direct {v2, v4, v1, v3, p1}, Lcom/leicamod/patch/LiquidGlassDrawable;-><init>(FZZF)V
++
++    .line 164
++    new-instance p1, Landroid/graphics/drawable/InsetDrawable;
++
++    iget v3, v0, Landroid/graphics/Rect;->left:I
++
++    iget v4, v0, Landroid/graphics/Rect;->top:I
++
++    iget v5, v0, Landroid/graphics/Rect;->right:I
++
++    iget v6, v0, Landroid/graphics/Rect;->bottom:I
++
++    move-object v1, p1
++
++    invoke-direct/range {v1 .. v6}, Landroid/graphics/drawable/InsetDrawable;-><init>(Landroid/graphics/drawable/Drawable;IIII)V
++
++    .line 165
++    invoke-virtual {p0, p1}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
++
++    .line 166
++    invoke-static {p0}, Lcom/leicamod/patch/LiquidGlassHelper;->applyPressSpring(Landroid/view/View;)V
++
++    .line 167
++    return-void
++.end method
++
++.method public static applyMenuIndicatorGlass(Landroid/view/View;Landroid/graphics/drawable/Drawable;)V
++    .registers 5
++
++    .line 170
++    if-nez p0, :cond_3
++
++    return-void
++
++    .line 171
++    :cond_3
++    invoke-static {}, Lcom/android/camera/data/data/s;->isLiquidGlassEnabled()Z
++
++    move-result v0
++
++    if-nez v0, :cond_18
++
++    .line 172
++    if-eqz p1, :cond_10
++
++    const/16 v0, 0xff
++
++    invoke-virtual {p1, v0}, Landroid/graphics/drawable/Drawable;->setAlpha(I)V
++
++    .line 173
++    :cond_10
++    const/4 p1, 0x0
++
++    invoke-virtual {p0, p1}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
++
++    .line 174
++    invoke-virtual {p0, p1}, Landroid/view/View;->setStateListAnimator(Landroid/animation/StateListAnimator;)V
++
++    .line 175
++    return-void
++
++    .line 177
++    :cond_18
++    const/4 v0, 0x0
++
++    if-eqz p1, :cond_1e
++
++    invoke-virtual {p1, v0}, Landroid/graphics/drawable/Drawable;->setAlpha(I)V
++
++    .line 178
++    :cond_1e
++    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
++
++    move-result-object p1
++
++    invoke-virtual {p1}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
++
++    move-result-object p1
++
++    iget p1, p1, Landroid/util/DisplayMetrics;->density:F
++
++    .line 179
++    new-instance v1, Lcom/leicamod/patch/LiquidGlassDrawable;
++
++    const/4 v2, 0x0
++
++    invoke-direct {v1, v2, v0, v0, p1}, Lcom/leicamod/patch/LiquidGlassDrawable;-><init>(FZZF)V
++
++    .line 180
++    invoke-virtual {p0, v1}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
++
++    .line 181
++    invoke-static {p0}, Lcom/leicamod/patch/LiquidGlassHelper;->applyPressSpring(Landroid/view/View;)V
++
++    .line 182
++    return-void
++.end method
++
++.method public static applyPressSpring(Landroid/view/View;)V
++    .registers 12
++
++    .line 205
++    invoke-virtual {p0}, Landroid/view/View;->getStateListAnimator()Landroid/animation/StateListAnimator;
++
++    move-result-object v0
++
++    if-eqz v0, :cond_7
++
++    return-void
++
++    .line 206
++    :cond_7
++    new-instance v0, Landroid/animation/StateListAnimator;
++
++    invoke-direct {v0}, Landroid/animation/StateListAnimator;-><init>()V
++
++    .line 208
++    new-instance v1, Landroid/animation/AnimatorSet;
++
++    invoke-direct {v1}, Landroid/animation/AnimatorSet;-><init>()V
++
++    .line 209
++    const/4 v2, 0x2
++
++    new-array v3, v2, [Landroid/animation/Animator;
++
++    const/4 v4, 0x1
++
++    new-array v5, v4, [F
++
++    const/4 v6, 0x0
++
++    const v7, 0x3f6e147b    # 0.93f
++
++    aput v7, v5, v6
++
++    .line 210
++    const-string v8, "scaleX"
++
++    invoke-static {p0, v8, v5}, Landroid/animation/ObjectAnimator;->ofFloat(Ljava/lang/Object;Ljava/lang/String;[F)Landroid/animation/ObjectAnimator;
++
++    move-result-object v5
++
++    aput-object v5, v3, v6
++
++    new-array v5, v4, [F
++
++    aput v7, v5, v6
++
++    .line 211
++    const-string v7, "scaleY"
++
++    invoke-static {p0, v7, v5}, Landroid/animation/ObjectAnimator;->ofFloat(Ljava/lang/Object;Ljava/lang/String;[F)Landroid/animation/ObjectAnimator;
++
++    move-result-object v5
++
++    aput-object v5, v3, v4
++
++    .line 209
++    invoke-virtual {v1, v3}, Landroid/animation/AnimatorSet;->playTogether([Landroid/animation/Animator;)V
++
++    .line 213
++    const-wide/16 v9, 0x50
++
++    invoke-virtual {v1, v9, v10}, Landroid/animation/AnimatorSet;->setDuration(J)Landroid/animation/AnimatorSet;
++
++    .line 215
++    new-instance v3, Landroid/animation/AnimatorSet;
++
++    invoke-direct {v3}, Landroid/animation/AnimatorSet;-><init>()V
++
++    .line 216
++    new-array v2, v2, [Landroid/animation/Animator;
++
++    new-array v5, v4, [F
++
++    const/high16 v9, 0x3f800000    # 1.0f
++
++    aput v9, v5, v6
++
++    .line 217
++    invoke-static {p0, v8, v5}, Landroid/animation/ObjectAnimator;->ofFloat(Ljava/lang/Object;Ljava/lang/String;[F)Landroid/animation/ObjectAnimator;
++
++    move-result-object v5
++
++    aput-object v5, v2, v6
++
++    new-array v5, v4, [F
++
++    aput v9, v5, v6
++
++    .line 218
++    invoke-static {p0, v7, v5}, Landroid/animation/ObjectAnimator;->ofFloat(Ljava/lang/Object;Ljava/lang/String;[F)Landroid/animation/ObjectAnimator;
++
++    move-result-object v5
++
++    aput-object v5, v2, v4
++
++    .line 216
++    invoke-virtual {v3, v2}, Landroid/animation/AnimatorSet;->playTogether([Landroid/animation/Animator;)V
++
++    .line 220
++    const-wide/16 v4, 0x96
++
++    invoke-virtual {v3, v4, v5}, Landroid/animation/AnimatorSet;->setDuration(J)Landroid/animation/AnimatorSet;
++
++    .line 221
++    new-instance v2, Landroid/view/animation/OvershootInterpolator;
++
++    const v4, 0x3fa66666    # 1.3f
++
++    invoke-direct {v2, v4}, Landroid/view/animation/OvershootInterpolator;-><init>(F)V
++
++    invoke-virtual {v3, v2}, Landroid/animation/AnimatorSet;->setInterpolator(Landroid/animation/TimeInterpolator;)V
++
++    .line 223
++    const v2, 0x10100a7
++
++    filled-new-array {v2}, [I
++
++    move-result-object v2
++
++    invoke-virtual {v0, v2, v1}, Landroid/animation/StateListAnimator;->addState([ILandroid/animation/Animator;)V
++
++    .line 224
++    new-array v1, v6, [I
++
++    invoke-virtual {v0, v1, v3}, Landroid/animation/StateListAnimator;->addState([ILandroid/animation/Animator;)V
++
++    .line 225
++    invoke-virtual {p0, v0}, Landroid/view/View;->setStateListAnimator(Landroid/animation/StateListAnimator;)V
++
++    .line 226
++    return-void
++.end method
++
++.method public static applyRoundedShadow(Landroid/view/View;FF)V
++    .registers 3
++
++    .line 194
++    invoke-virtual {p0, p2}, Landroid/view/View;->setElevation(F)V
++
++    .line 195
++    new-instance p2, Lcom/leicamod/patch/LiquidGlassHelper$1;
++
++    invoke-direct {p2, p1}, Lcom/leicamod/patch/LiquidGlassHelper$1;-><init>(F)V
++
++    invoke-virtual {p0, p2}, Landroid/view/View;->setOutlineProvider(Landroid/view/ViewOutlineProvider;)V
++
++    .line 201
++    const/4 p1, 0x1
++
++    invoke-virtual {p0, p1}, Landroid/view/View;->setClipToOutline(Z)V
++
++    .line 202
++    return-void
++.end method
++
++.method private static drawGlassRect(Landroid/graphics/Canvas;FFFFFIZF)V
++    .registers 31
++
++    .line 99
++    move-object/from16 v6, p0
++
++    move/from16 v15, p1
++
++    move/from16 v5, p2
++
++    move/from16 v4, p3
++
++    move/from16 v3, p4
++
++    move/from16 v2, p5
++
++    move/from16 v1, p6
++
++    sget-object v0, Lcom/leicamod/patch/LiquidGlassHelper;->sRect:Landroid/graphics/RectF;
++
++    invoke-virtual {v0, v15, v5, v4, v3}, Landroid/graphics/RectF;->set(FFFF)V
++
++    .line 100
++    sub-float v16, v3, v5
++
++    .line 101
++    int-to-float v7, v1
++
++    const/high16 v17, 0x437f0000    # 255.0f
++
++    div-float v18, v7, v17
++
++    .line 102
++    invoke-static {}, Lcom/android/camera/data/data/s;->isMonetEnabled()Z
++
++    move-result v19
++
++    .line 103
++    const/16 v20, 0x0
++
++    if-eqz v19, :cond_28
++
++    invoke-static {}, Lcom/android/camera/data/data/s;->x()I
++
++    move-result v7
++
++    move v14, v7
++
++    goto :goto_2a
++
++    :cond_28
++    move/from16 v14, v20
++
++    .line 105
++    :goto_2a
++    if-eqz p7, :cond_30
++
++    const v7, -0x37f2eee9
++
++    goto :goto_33
++
++    :cond_30
++    const v7, -0x53efebe4
++
++    .line 106
++    :goto_33
++    if-eqz p7, :cond_39
++
++    const v8, -0x43ebe6dd
++
++    goto :goto_3c
++
++    :cond_39
++    const v8, -0x61e7e0d4
++
++    .line 107
++    :goto_3c
++    if-eqz v19, :cond_5d
++
++    if-eqz v14, :cond_5d
++
++    .line 108
++    if-eqz p7, :cond_46
++
++    const v9, 0x3dcccccd    # 0.1f
++
++    goto :goto_49
++
++    :cond_46
++    const v9, 0x3e19999a    # 0.15f
++
++    :goto_49
++    invoke-static {v7, v14, v9}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v7
++
++    .line 109
++    if-eqz p7, :cond_53
++
++    const v9, 0x3da3d70a    # 0.08f
++
++    goto :goto_56
++
++    :cond_53
++    const v9, 0x3de147ae    # 0.11f
++
++    :goto_56
++    invoke-static {v8, v14, v9}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v8
++
++    move v12, v7
++
++    move v13, v8
++
++    goto :goto_5f
++
++    .line 112
++    :cond_5d
++    move v12, v7
++
++    move v13, v8
++
++    :goto_5f
++    sget-object v11, Lcom/leicamod/patch/LiquidGlassHelper;->sFillPaint:Landroid/graphics/Paint;
++
++    new-instance v10, Landroid/graphics/LinearGradient;
++
++    sget-object v21, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v7, v10
++
++    move/from16 v8, p1
++
++    move/from16 v9, p2
++
++    move-object v3, v10
++
++    move/from16 v10, p1
++
++    move-object v4, v11
++
++    move/from16 v11, p4
++
++    move v15, v14
++
++    move-object/from16 v14, v21
++
++    invoke-direct/range {v7 .. v14}, Landroid/graphics/LinearGradient;-><init>(FFFFIILandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v4, v3}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 113
++    invoke-virtual {v4, v1}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 114
++    invoke-virtual {v6, v0, v2, v2, v4}, Landroid/graphics/Canvas;->drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)V
++
++    .line 116
++    sget-object v3, Lcom/leicamod/patch/LiquidGlassHelper;->sClip:Landroid/graphics/Path;
++
++    invoke-virtual {v3}, Landroid/graphics/Path;->reset()V
++
++    .line 117
++    sget-object v4, Landroid/graphics/Path$Direction;->CW:Landroid/graphics/Path$Direction;
++
++    invoke-virtual {v3, v0, v2, v2, v4}, Landroid/graphics/Path;->addRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Path$Direction;)V
++
++    .line 118
++    invoke-virtual/range {p0 .. p0}, Landroid/graphics/Canvas;->save()I
++
++    move-result v4
++
++    .line 119
++    invoke-virtual {v6, v3}, Landroid/graphics/Canvas;->clipPath(Landroid/graphics/Path;)Z
++
++    .line 120
++    sget-object v3, Lcom/leicamod/patch/LiquidGlassHelper;->sSheenPaint:Landroid/graphics/Paint;
++
++    new-instance v14, Landroid/graphics/LinearGradient;
++
++    const v7, 0x3ee147ae    # 0.44f
++
++    mul-float v7, v7, v16
++
++    add-float v11, v5, v7
++
++    const/4 v7, 0x3
++
++    new-array v12, v7, [I
++
++    .line 121
++    if-eqz p7, :cond_a4
++
++    const v8, 0x2effffff
++
++    goto :goto_a7
++
++    :cond_a4
++    const v8, 0x36ffffff
++
++    :goto_a7
++    aput v8, v12, v20
++
++    const/4 v8, 0x1
++
++    const v9, 0xeffffff
++
++    aput v9, v12, v8
++
++    const/4 v8, 0x2
++
++    const v9, 0xffffff
++
++    aput v9, v12, v8
++
++    new-array v13, v7, [F
++
++    fill-array-data v13, :array_1a0
++
++    sget-object v20, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v7, v14
++
++    move/from16 v8, p1
++
++    move/from16 v9, p2
++
++    move/from16 v10, p1
++
++    move-object/from16 v21, v0
++
++    move-object v0, v14
++
++    move-object/from16 v14, v20
++
++    invoke-direct/range {v7 .. v14}, Landroid/graphics/LinearGradient;-><init>(FFFF[I[FLandroid/graphics/Shader$TileMode;)V
++
++    .line 120
++    invoke-virtual {v3, v0}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 123
++    mul-float v17, v17, v18
++
++    invoke-static/range {v17 .. v17}, Ljava/lang/Math;->round(F)I
++
++    move-result v0
++
++    invoke-virtual {v3, v0}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 124
++    const v0, 0x3ee66666    # 0.45f
++
++    mul-float v16, v16, v0
++
++    add-float v7, v5, v16
++
++    move-object/from16 v16, v21
++
++    move-object/from16 v0, p0
++
++    move v14, v1
++
++    move/from16 v1, p1
++
++    move/from16 v2, p2
++
++    move-object v8, v3
++
++    move/from16 v3, p3
++
++    move v9, v4
++
++    move v4, v7
++
++    move-object v5, v8
++
++    invoke-virtual/range {v0 .. v5}, Landroid/graphics/Canvas;->drawRect(FFFFLandroid/graphics/Paint;)V
++
++    .line 125
++    invoke-virtual {v6, v9}, Landroid/graphics/Canvas;->restoreToCount(I)V
++
++    .line 127
++    if-eqz p7, :cond_f9
++
++    const v0, 0x3f933333    # 1.15f
++
++    goto :goto_fc
++
++    :cond_f9
++    const v0, 0x3f8ccccd    # 1.1f
++
++    :goto_fc
++    mul-float v0, v0, p8
++
++    .line 128
++    sget-object v1, Lcom/leicamod/patch/LiquidGlassHelper;->sRimPaint:Landroid/graphics/Paint;
++
++    invoke-virtual {v1, v0}, Landroid/graphics/Paint;->setStrokeWidth(F)V
++
++    .line 129
++    const v2, -0x59000001
++
++    if-eqz v19, :cond_110
++
++    if-eqz v15, :cond_110
++
++    const/high16 v3, 0x3e800000    # 0.25f
++
++    invoke-static {v2, v15, v3}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v2
++
++    .line 130
++    :cond_110
++    new-instance v3, Landroid/graphics/LinearGradient;
++
++    const v4, 0x16ffffff
++
++    const v5, 0x5cffffff
++
++    const v7, 0x4dffffff    # 5.3687088E8f
++
++    filled-new-array {v2, v7, v4, v5}, [I
++
++    move-result-object v12
++
++    const/4 v2, 0x4
++
++    new-array v13, v2, [F
++
++    fill-array-data v13, :array_1aa
++
++    sget-object v2, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v7, v3
++
++    move/from16 v8, p1
++
++    move/from16 v9, p2
++
++    move/from16 v10, p3
++
++    move/from16 v11, p4
++
++    move v4, v14
++
++    move-object v14, v2
++
++    invoke-direct/range {v7 .. v14}, Landroid/graphics/LinearGradient;-><init>(FFFF[I[FLandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v1, v3}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 133
++    invoke-virtual {v1, v4}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 134
++    const/high16 v2, 0x3f000000    # 0.5f
++
++    mul-float/2addr v0, v2
++
++    .line 135
++    sget-object v2, Lcom/leicamod/patch/LiquidGlassHelper;->sInner:Landroid/graphics/RectF;
++
++    add-float v3, p1, v0
++
++    add-float v4, p2, v0
++
++    sub-float v5, p3, v0
++
++    sub-float v7, p4, v0
++
++    invoke-virtual {v2, v3, v4, v5, v7}, Landroid/graphics/RectF;->set(FFFF)V
++
++    .line 136
++    sub-float v0, p5, v0
++
++    const/4 v3, 0x0
++
++    invoke-static {v3, v0}, Ljava/lang/Math;->max(FF)F
++
++    move-result v0
++
++    .line 137
++    invoke-virtual {v6, v2, v0, v0, v1}, Landroid/graphics/Canvas;->drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)V
++
++    .line 139
++    const/high16 v0, 0x3fa00000    # 1.25f
++
++    mul-float v0, v0, p8
++
++    .line 140
++    invoke-virtual/range {v16 .. v16}, Landroid/graphics/RectF;->width()F
++
++    move-result v1
++
++    const/high16 v4, 0x40800000    # 4.0f
++
++    mul-float/2addr v4, v0
++
++    cmpl-float v1, v1, v4
++
++    if-lez v1, :cond_19f
++
++    invoke-virtual/range {v16 .. v16}, Landroid/graphics/RectF;->height()F
++
++    move-result v1
++
++    cmpl-float v1, v1, v4
++
++    if-lez v1, :cond_19f
++
++    .line 141
++    sget-object v1, Lcom/leicamod/patch/LiquidGlassHelper;->sBevelPaint:Landroid/graphics/Paint;
++
++    const/4 v4, 0x0
++
++    invoke-virtual {v1, v4}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 142
++    const v4, 0x3f266666    # 0.65f
++
++    mul-float v4, v4, p8
++
++    invoke-virtual {v1, v4}, Landroid/graphics/Paint;->setStrokeWidth(F)V
++
++    .line 143
++    const v4, 0x28ffffff
++
++    invoke-virtual {v1, v4}, Landroid/graphics/Paint;->setColor(I)V
++
++    .line 144
++    const/high16 v4, 0x42200000    # 40.0f
++
++    mul-float v18, v18, v4
++
++    invoke-static/range {v18 .. v18}, Ljava/lang/Math;->round(F)I
++
++    move-result v4
++
++    invoke-virtual {v1, v4}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 145
++    add-float v4, p1, v0
++
++    add-float v5, p2, v0
++
++    sub-float v7, p3, v0
++
++    sub-float v8, p4, v0
++
++    invoke-virtual {v2, v4, v5, v7, v8}, Landroid/graphics/RectF;->set(FFFF)V
++
++    .line 146
++    sub-float v0, p5, v0
++
++    invoke-static {v3, v0}, Ljava/lang/Math;->max(FF)F
++
++    move-result v0
++
++    .line 147
++    invoke-virtual {v6, v2, v0, v0, v1}, Landroid/graphics/Canvas;->drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)V
++
++    .line 149
++    :cond_19f
++    return-void
++
++    :array_1a0
++    .array-data 4
++        0x0
++        0x3ed70a3d    # 0.42f
++        0x3f800000    # 1.0f
++    .end array-data
++
++    :array_1aa
++    .array-data 4
++        0x0
++        0x3eae147b    # 0.34f
++        0x3f2e147b    # 0.68f
++        0x3f800000    # 1.0f
++    .end array-data
++.end method
++
++.method public static drawShapeGlassSheet(IZLandroid/view/View;Landroid/graphics/Canvas;FFFFFFLandroid/graphics/Paint;)Z
++    .registers 22
++
++    .line 86
++    invoke-static {}, Lcom/android/camera/data/data/s;->isLiquidGlassEnabled()Z
++
++    move-result v0
++
++    const/4 v1, 0x0
++
++    if-nez v0, :cond_8
++
++    return v1
++
++    .line 87
++    :cond_8
++    if-nez p1, :cond_52
++
++    const/16 v0, 0x11
++
++    move v2, p0
++
++    if-ne v2, v0, :cond_52
++
++    if-nez p3, :cond_12
++
++    goto :goto_52
++
++    .line 88
++    :cond_12
++    sub-float v0, p6, p4
++
++    .line 89
++    sub-float v2, p7, p5
++
++    .line 90
++    const/high16 v3, 0x42a00000    # 80.0f
++
++    cmpg-float v0, v0, v3
++
++    if-ltz v0, :cond_51
++
++    cmpg-float v0, v2, v3
++
++    if-gez v0, :cond_21
++
++    goto :goto_51
++
++    .line 91
++    :cond_21
++    if-eqz p10, :cond_28
++
++    invoke-virtual/range {p10 .. p10}, Landroid/graphics/Paint;->getAlpha()I
++
++    move-result v0
++
++    goto :goto_2a
++
++    :cond_28
++    const/16 v0, 0xff
++
++    :goto_2a
++    move v8, v0
++
++    .line 92
++    const/4 v0, 0x2
++
++    const/4 v1, 0x1
++
++    if-gt v8, v0, :cond_30
++
++    return v1
++
++    .line 93
++    :cond_30
++    if-eqz p2, :cond_3d
++
++    invoke-virtual {p2}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
++
++    move-result-object v0
++
++    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
++
++    goto :goto_3f
++
++    :cond_3d
++    const/high16 v0, 0x40400000    # 3.0f
++
++    :goto_3f
++    move v10, v0
++
++    .line 94
++    invoke-static/range {p8 .. p9}, Ljava/lang/Math;->max(FF)F
++
++    move-result v7
++
++    const/4 v9, 0x1
++
++    move-object v2, p3
++
++    move v3, p4
++
++    move/from16 v4, p5
++
++    move/from16 v5, p6
++
++    move/from16 v6, p7
++
++    invoke-static/range {v2 .. v10}, Lcom/leicamod/patch/LiquidGlassHelper;->drawGlassRect(Landroid/graphics/Canvas;FFFFFIZF)V
++
++    .line 95
++    return v1
++
++    .line 90
++    :cond_51
++    :goto_51
++    return v1
++
++    .line 87
++    :cond_52
++    :goto_52
++    return v1
++.end method
++
++.method public static drawZoomCapsule(Landroid/graphics/Canvas;FFFFFFLandroid/graphics/Paint;)Z
++    .registers 18
++
++    .line 41
++    invoke-static {}, Lcom/android/camera/data/data/s;->isLiquidGlassEnabled()Z
++
++    move-result v0
++
++    const/4 v1, 0x0
++
++    if-nez v0, :cond_8
++
++    return v1
++
++    .line 42
++    :cond_8
++    if-eqz p0, :cond_3f
++
++    const/high16 v0, 0x40000000    # 2.0f
++
++    add-float v2, p1, v0
++
++    cmpg-float v2, p3, v2
++
++    if-lez v2, :cond_3f
++
++    add-float v2, p2, v0
++
++    cmpg-float v2, p4, v2
++
++    if-gtz v2, :cond_19
++
++    goto :goto_3f
++
++    .line 43
++    :cond_19
++    if-eqz p7, :cond_20
++
++    invoke-virtual/range {p7 .. p7}, Landroid/graphics/Paint;->getAlpha()I
++
++    move-result v1
++
++    goto :goto_22
++
++    :cond_20
++    const/16 v1, 0xff
++
++    :goto_22
++    move v6, v1
++
++    .line 44
++    const/4 v1, 0x2
++
++    const/4 v9, 0x1
++
++    if-gt v6, v1, :cond_28
++
++    return v9
++
++    .line 45
++    :cond_28
++    sub-float v1, p4, p2
++
++    const/high16 v2, 0x42200000    # 40.0f
++
++    div-float/2addr v1, v2
++
++    invoke-static {v0, v1}, Ljava/lang/Math;->max(FF)F
++
++    move-result v8
++
++    .line 46
++    invoke-static/range {p5 .. p6}, Ljava/lang/Math;->max(FF)F
++
++    move-result v5
++
++    const/4 v7, 0x0
++
++    move-object v0, p0
++
++    move v1, p1
++
++    move v2, p2
++
++    move v3, p3
++
++    move v4, p4
++
++    invoke-static/range {v0 .. v8}, Lcom/leicamod/patch/LiquidGlassHelper;->drawGlassRect(Landroid/graphics/Canvas;FFFFFIZF)V
++
++    .line 47
++    return v9
++
++    .line 42
++    :cond_3f
++    :goto_3f
++    return v1
++.end method
++
++.method public static drawZoomSelect(Landroid/graphics/Canvas;FFFLandroid/graphics/Paint;)Z
++    .registers 32
++
++    .line 51
++    move-object/from16 v0, p0
++
++    move/from16 v9, p1
++
++    move/from16 v10, p2
++
++    move/from16 v11, p3
++
++    invoke-static {}, Lcom/android/camera/data/data/s;->isLiquidGlassEnabled()Z
++
++    move-result v1
++
++    const/4 v2, 0x0
++
++    if-nez v1, :cond_10
++
++    return v2
++
++    .line 52
++    :cond_10
++    if-eqz v0, :cond_123
++
++    const/high16 v1, 0x3f800000    # 1.0f
++
++    cmpg-float v1, v11, v1
++
++    if-gtz v1, :cond_1a
++
++    goto/16 :goto_123
++
++    .line 53
++    :cond_1a
++    if-eqz p4, :cond_21
++
++    invoke-virtual/range {p4 .. p4}, Landroid/graphics/Paint;->getAlpha()I
++
++    move-result v1
++
++    goto :goto_23
++
++    :cond_21
++    const/16 v1, 0xff
++
++    :goto_23
++    move v12, v1
++
++    .line 54
++    const/4 v1, 0x2
++
++    const/4 v13, 0x1
++
++    if-gt v12, v1, :cond_29
++
++    return v13
++
++    .line 56
++    :cond_29
++    invoke-static {}, Lcom/android/camera/data/data/s;->isMonetEnabled()Z
++
++    move-result v14
++
++    .line 57
++    if-eqz v14, :cond_34
++
++    invoke-static {}, Lcom/android/camera/data/data/s;->x()I
++
++    move-result v1
++
++    goto :goto_36
++
++    :cond_34
++    const/16 v1, -0x31ea
++
++    :goto_36
++    move v15, v1
++
++    .line 58
++    int-to-float v1, v12
++
++    const/high16 v16, 0x437f0000    # 255.0f
++
++    div-float v17, v1, v16
++
++    .line 60
++    const v1, 0x52ffffff
++
++    if-eqz v14, :cond_48
++
++    const v2, 0x3eb33333    # 0.35f
++
++    invoke-static {v1, v15, v2}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v1
++
++    :cond_48
++    move v6, v1
++
++    .line 61
++    if-eqz v14, :cond_56
++
++    const v1, 0x2effffff
++
++    const v2, 0x3e8f5c29    # 0.28f
++
++    invoke-static {v1, v15, v2}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v1
++
++    goto :goto_59
++
++    :cond_56
++    const v1, 0x28ffffff
++
++    :goto_59
++    move v7, v1
++
++    .line 62
++    sget-object v8, Lcom/leicamod/patch/LiquidGlassHelper;->sFillPaint:Landroid/graphics/Paint;
++
++    new-instance v5, Landroid/graphics/LinearGradient;
++
++    sub-float v20, v10, v11
++
++    add-float v22, v10, v11
++
++    sget-object v18, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v1, v5
++
++    move/from16 v2, p1
++
++    move/from16 v3, v20
++
++    move/from16 v4, p1
++
++    move-object v13, v5
++
++    move/from16 v5, v22
++
++    move/from16 v19, v15
++
++    move-object v15, v8
++
++    move-object/from16 v8, v18
++
++    invoke-direct/range {v1 .. v8}, Landroid/graphics/LinearGradient;-><init>(FFFFIILandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v15, v13}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 63
++    invoke-virtual {v15, v12}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 64
++    invoke-virtual {v0, v9, v10, v11, v15}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
++
++    .line 67
++    sget-object v1, Lcom/leicamod/patch/LiquidGlassHelper;->sClip:Landroid/graphics/Path;
++
++    invoke-virtual {v1}, Landroid/graphics/Path;->reset()V
++
++    .line 68
++    sget-object v2, Landroid/graphics/Path$Direction;->CW:Landroid/graphics/Path$Direction;
++
++    invoke-virtual {v1, v9, v10, v11, v2}, Landroid/graphics/Path;->addCircle(FFFLandroid/graphics/Path$Direction;)V
++
++    .line 69
++    invoke-virtual/range {p0 .. p0}, Landroid/graphics/Canvas;->save()I
++
++    move-result v13
++
++    .line 70
++    invoke-virtual {v0, v1}, Landroid/graphics/Canvas;->clipPath(Landroid/graphics/Path;)Z
++
++    .line 71
++    sget-object v15, Lcom/leicamod/patch/LiquidGlassHelper;->sSheenPaint:Landroid/graphics/Paint;
++
++    new-instance v8, Landroid/graphics/LinearGradient;
++
++    const v1, 0x48ffffff
++
++    const v2, 0xffffff
++
++    filled-new-array {v1, v2}, [I
++
++    move-result-object v6
++
++    const/4 v7, 0x0
++
++    sget-object v18, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object v1, v8
++
++    move/from16 v2, p1
++
++    move/from16 v5, p2
++
++    move/from16 v26, v12
++
++    move-object v12, v8
++
++    move-object/from16 v8, v18
++
++    invoke-direct/range {v1 .. v8}, Landroid/graphics/LinearGradient;-><init>(FFFF[I[FLandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v15, v12}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 72
++    mul-float v17, v17, v16
++
++    invoke-static/range {v17 .. v17}, Ljava/lang/Math;->round(F)I
++
++    move-result v1
++
++    invoke-virtual {v15, v1}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 73
++    const/high16 v1, 0x3e800000    # 0.25f
++
++    mul-float/2addr v1, v11
++
++    sub-float v1, v10, v1
++
++    const v2, 0x3f666666    # 0.9f
++
++    mul-float/2addr v2, v11
++
++    invoke-virtual {v0, v9, v1, v2, v15}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
++
++    .line 74
++    invoke-virtual {v0, v13}, Landroid/graphics/Canvas;->restoreToCount(I)V
++
++    .line 76
++    const v1, -0x27000001
++
++    if-eqz v14, :cond_d7
++
++    const v2, 0x3e99999a    # 0.3f
++
++    move/from16 v3, v19
++
++    invoke-static {v1, v3, v2}, Lcom/leicamod/patch/LiquidGlassDrawable;->blendColor(IIF)I
++
++    move-result v1
++
++    .line 77
++    :cond_d7
++    sget-object v2, Lcom/leicamod/patch/LiquidGlassHelper;->sRimPaint:Landroid/graphics/Paint;
++
++    const v3, 0x3d6147ae    # 0.055f
++
++    mul-float/2addr v3, v11
++
++    const v4, 0x3fe66666    # 1.8f
++
++    invoke-static {v4, v3}, Ljava/lang/Math;->max(FF)F
++
++    move-result v3
++
++    invoke-virtual {v2, v3}, Landroid/graphics/Paint;->setStrokeWidth(F)V
++
++    .line 78
++    new-instance v3, Landroid/graphics/LinearGradient;
++
++    sub-float v19, v9, v11
++
++    add-float v21, v9, v11
++
++    const v4, 0x22ffffff
++
++    const v5, 0x7affffff
++
++    const v6, 0x55ffffff    # 3.518437E13f
++
++    filled-new-array {v1, v6, v4, v5}, [I
++
++    move-result-object v23
++
++    const/4 v1, 0x4
++
++    new-array v1, v1, [F
++
++    fill-array-data v1, :array_124
++
++    sget-object v25, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
++
++    move-object/from16 v18, v3
++
++    move-object/from16 v24, v1
++
++    invoke-direct/range {v18 .. v25}, Landroid/graphics/LinearGradient;-><init>(FFFF[I[FLandroid/graphics/Shader$TileMode;)V
++
++    invoke-virtual {v2, v3}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
++
++    .line 80
++    move/from16 v1, v26
++
++    invoke-virtual {v2, v1}, Landroid/graphics/Paint;->setAlpha(I)V
++
++    .line 81
++    invoke-virtual {v2}, Landroid/graphics/Paint;->getStrokeWidth()F
++
++    move-result v1
++
++    const/high16 v3, 0x3f000000    # 0.5f
++
++    mul-float/2addr v1, v3
++
++    sub-float v1, v11, v1
++
++    invoke-static {v3, v1}, Ljava/lang/Math;->max(FF)F
++
++    move-result v1
++
++    invoke-virtual {v0, v9, v10, v1, v2}, Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V
++
++    .line 82
++    const/4 v0, 0x1
++
++    return v0
++
++    .line 52
++    :cond_123
++    :goto_123
++    return v2
++
++    :array_124
++    .array-data 4
++        0x0
++        0x3eb33333    # 0.35f
++        0x3f333333    # 0.7f
++        0x3f800000    # 1.0f
++    .end array-data
++.end method
++
++.method public static styleQrBubble(Landroid/view/View;)V
++    .registers 6
++
++    .line 185
++    if-eqz p0, :cond_2a
++
++    invoke-static {}, Lcom/android/camera/data/data/s;->isLiquidGlassEnabled()Z
++
++    move-result v0
++
++    if-nez v0, :cond_9
++
++    goto :goto_2a
++
++    .line 186
++    :cond_9
++    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
++
++    move-result-object v0
++
++    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
++
++    .line 187
++    const/high16 v1, 0x41800000    # 16.0f
++
++    mul-float/2addr v1, v0
++
++    .line 188
++    new-instance v2, Lcom/leicamod/patch/LiquidGlassDrawable;
++
++    const/4 v3, 0x0
++
++    const/4 v4, 0x1
++
++    invoke-direct {v2, v1, v3, v4, v0}, Lcom/leicamod/patch/LiquidGlassDrawable;-><init>(FZZF)V
++
++    invoke-virtual {p0, v2}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
++
++    .line 189
++    const/high16 v2, 0x41000000    # 8.0f
++
++    mul-float/2addr v0, v2
++
++    invoke-static {p0, v1, v0}, Lcom/leicamod/patch/LiquidGlassHelper;->applyRoundedShadow(Landroid/view/View;FF)V
++
++    .line 190
++    invoke-static {p0}, Lcom/leicamod/patch/LiquidGlassHelper;->applyPressSpring(Landroid/view/View;)V
++
++    .line 191
++    return-void
++
++    .line 185
++    :cond_2a
++    :goto_2a
++    return-void
++.end method
+-- 
+2.43.0
+
