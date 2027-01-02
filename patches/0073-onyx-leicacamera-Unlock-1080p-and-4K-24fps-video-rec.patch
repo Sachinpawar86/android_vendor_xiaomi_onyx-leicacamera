@@ -1,0 +1,118 @@
+From 5e75700ad6d423ecc6a12e3b0d1a76dc49095479 Mon Sep 17 00:00:00 2001
+From: Sachin <sachinbarange86@gmail.com>
+Date: Sat, 2 Jan 2027 03:36:33 +0000
+Subject: [PATCH 73/75] onyx-leicacamera: Unlock 1080p and 4K 24fps video
+ recording
+
+Bypass the static Xiaomi HAL allowlist checks in ComponentConfigVideoQuality (c0/j0.j) for 1080p24 (0x618) and 4K24 (0x818) while continuing to validate active mode bounds via c0/e1$a.b so ShootSteady, macro, and 10-bit limits stay enforced.
+
+Signed-off-by: Sachin <sachinbarange86@gmail.com>
+---
+ smali/c0/j0.smali | 73 ++++++-----------------------------------------
+ 1 file changed, 9 insertions(+), 64 deletions(-)
+
+diff --git a/smali/c0/j0.smali b/smali/c0/j0.smali
+index 6098ec1e..7b35be3b 100644
+--- a/smali/c0/j0.smali
++++ b/smali/c0/j0.smali
+@@ -3055,36 +3055,17 @@
+     goto :goto_2
+ 
+     :cond_2
+-    if-nez p4, :cond_3
+-
+-    goto :goto_1
+-
+-    :cond_3
+-    invoke-interface {p4}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+-
+-    move-result-object v0
+-
+-    :cond_4
+-    invoke-interface {v0}, Ljava/util/Iterator;->hasNext()Z
+-
+-    move-result v3
+-
+-    if-eqz v3, :cond_5
+-
+-    invoke-interface {v0}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+-
+-    move-result-object v3
+-
+-    check-cast v3, Ljava/lang/Integer;
++    const/16 v4, 0x618
+ 
+-    invoke-virtual {v3}, Ljava/lang/Integer;->intValue()I
++    if-eqz p3, :cond_add_618
+ 
+-    move-result v3
++    invoke-virtual {p3, v4}, Lc0/e1$a;->b(I)Z
+ 
+-    const/16 v4, 0x618
++    move-result v0
+ 
+-    if-ne v3, v4, :cond_4
++    if-eqz v0, :cond_5
+ 
++    :cond_add_618
+     invoke-static {v4}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+ 
+     move-result-object v0
+@@ -3306,51 +3287,15 @@
+     :cond_11
+     const/16 v3, 0x818
+ 
+-    if-nez p4, :cond_12
++    if-eqz p3, :cond_add_818
+ 
+-    goto :goto_5
+-
+-    :cond_12
+-    invoke-interface {p4}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+-
+-    move-result-object v4
+-
+-    :cond_13
+-    invoke-interface {v4}, Ljava/util/Iterator;->hasNext()Z
+-
+-    move-result v5
+-
+-    if-eqz v5, :cond_14
+-
+-    invoke-interface {v4}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+-
+-    move-result-object v5
+-
+-    check-cast v5, Ljava/lang/Integer;
+-
+-    invoke-virtual {v5}, Ljava/lang/Integer;->intValue()I
+-
+-    move-result v5
+-
+-    if-ne v5, v3, :cond_13
+-
+-    goto :goto_6
+-
+-    :cond_14
+-    :goto_5
+-    invoke-static {p0, v0, p6}, La6/d;->E1(IILa6/c;)Z
++    invoke-virtual {p3, v3}, Lc0/e1$a;->b(I)Z
+ 
+     move-result p0
+ 
+     if-eqz p0, :cond_15
+ 
+-    invoke-static {v3, p3, p4}, Lc0/j0;->k(ILc0/e1$a;Ljava/util/List;)Z
+-
+-    move-result p0
+-
+-    if-eqz p0, :cond_15
+-
+-    :goto_6
++    :cond_add_818
+     invoke-static {v3}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+ 
+     move-result-object p0
+-- 
+2.43.0
+
